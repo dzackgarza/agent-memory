@@ -4,26 +4,18 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import tomllib
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
 
 import tomli_w
 import yaml
-from pydantic import BaseModel
 
-from agent_memory import iwe
-from agent_memory.cards.config import CardSystemConfig
-from agent_memory.cards.dag import PLAN_DAG_FILENAME, render_dag
-from agent_memory.cards.factory import build_card_models
-from agent_memory.cards.loader import load_card_system_config
-from agent_memory.cards.migration import migrate_plans
-from agent_memory.cards.storage import card_type_for_id, create_card, delete_card, update_card
-from agent_memory.cards.validation import load_card_records, validate_cards
 from agent_memory.models import (
     GlobalNoteMetadata,
     InspectExportFormat,
@@ -64,7 +56,22 @@ ZK_NOTEBOOK_DB_IGNORE = ".zk/notebook.db"
 VAULT_GIT_USER_NAME = "agent-memory"
 VAULT_GIT_USER_EMAIL = "agent-memory@localhost"
 ROOT_INDEX_ENTRIES: tuple[IndexEntry, ...] = (("Global", "global/index.md", "Global memory shared across projects."),)
-PROJECT_AGENT_STATE_DIRECTORIES: tuple[str, ...] = (".agents", ".hermes")
+SYNC_REMOTE = "origin"
+SYNC_REMOTE_BRANCH = "main"
+SYNC_CONFLICT_PREFIX = "agent-memory/sync-conflict/"
+SYNC_PR_TITLE = "Resolve agent-memory vault sync conflicts"
+SYNC_STATE_FILE = "state.json"
+SYSTEMD_USER_DIR = Path("~/.config/systemd/user").expanduser()
+SYNC_BODY_TEMPLATE = """Failed command: {command}
+Base: {base}
+Remote: {remote}
+
+stdout:
+{stdout}
+
+stderr:
+{stderr}
+"""
 
 MEMORY_TYPE_DIRECTORIES: dict[MemoryType, str] = {
     MemoryType.DECISION: "decisions",
@@ -116,6 +123,11 @@ BASIC_DEPENDENCIES: tuple[DependencyCheck, ...] = (
         "run `just setup` from the agent-memory checkout; manual install: install Git from your OS package manager.",
     ),
     DependencyCheck(
+        "iwe",
+        ("iwe", "--version"),
+        "run `just setup` from the agent-memory checkout; manual install: run `cargo install iwe iwes iwec`.",
+    ),
+    DependencyCheck(
         "rg",
         ("rg", "--version"),
         "run `just setup` from the agent-memory checkout; manual install: run `cargo install ripgrep`.",
@@ -136,14 +148,37 @@ BASIC_DEPENDENCIES: tuple[DependencyCheck, ...] = (
         "run `just setup` from the agent-memory checkout; manual install: install zk v0.15.5 to a directory on PATH.",
     ),
 )
+SYNC_DEPENDENCIES: tuple[DependencyCheck, ...] = (
+    DependencyCheck(
+        "git",
+        ("git", "--version"),
+        "run `just setup` from the agent-memory checkout; manual install: install Git from your OS package manager.",
+    ),
+    DependencyCheck(
+        "systemctl",
+        ("systemctl", "--version"),
+        "run `just setup` from the agent-memory checkout; manual install: install systemd user support.",
+    ),
+    DependencyCheck(
+        "gh",
+        ("gh", "--version"),
+        "run `just setup` from the agent-memory checkout; manual install: install GitHub CLI.",
+    ),
+)
 
 
 @dataclass(frozen=True)
 class StarterConfig:
     default_vault: Path
+    default_vault_remote: str
+    default_vault_branch: str
     global_scopes: tuple[str, ...]
     search_max_results: int
     search_max_tokens: int
+    default_sync_interval: str
+    sync_systemd_unit_name: str
+    sync_systemd_timer_name: str
+    sync_state_dir: Path
 
 
 class ProjectNotInitializedError(RuntimeError):
@@ -191,25 +226,84 @@ class DependencyError(RuntimeError):
         super().__init__(message)
 
 
+@dataclass(frozen=True)
+class SyncState:
+    config_vault: Path
+    timestamp: str
+    status: str
+    command: str
+    base: str
+    remote: str
+    branch: str
+    conflict_branch: str | None = None
+    conflict_pr: str | None = None
+    output_stdout: str | None = None
+    output_stderr: str | None = None
+    error: str | None = None
+
+
 def starter_config() -> StarterConfig:
     payload = tomllib.loads(resources.files("agent_memory.defaults").joinpath("global.toml").read_text(encoding="utf-8"))
     default_vault = payload["default_vault"]
+    default_vault_remote = payload["default_vault_remote"]
+    default_vault_branch = payload["default_vault_branch"]
     global_scopes = payload["global_scopes"]
     search_max_results = payload["search_max_results"]
     search_max_tokens = payload["search_max_tokens"]
+    default_sync_interval = payload["default_sync_interval"]
+    sync_systemd_unit_name = payload["sync_systemd_unit_name"]
+    sync_systemd_timer_name = payload["sync_systemd_timer_name"]
+    sync_state_dir = payload["sync_state_dir"]
     assert isinstance(default_vault, str), "starter config default_vault must be a string"
+    assert isinstance(default_vault_remote, str), "starter config default_vault_remote must be a string"
+    assert isinstance(default_vault_branch, str), "starter config default_vault_branch must be a string"
+    assert default_vault_branch.strip(), "starter config default_vault_branch must be nonempty"
     assert isinstance(global_scopes, list), "starter config global_scopes must be a list"
     assert all(isinstance(scope, str) for scope in global_scopes), "starter config global_scopes entries must be strings"
     assert isinstance(search_max_results, int), "starter config search_max_results must be an integer"
     assert isinstance(search_max_tokens, int), "starter config search_max_tokens must be an integer"
+    assert isinstance(default_sync_interval, str), "starter config default_sync_interval must be a string"
+    assert default_sync_interval.strip(), "starter config default_sync_interval must be nonempty"
+    assert isinstance(sync_systemd_unit_name, str), "starter config sync_systemd_unit_name must be a string"
+    assert sync_systemd_unit_name.strip(), "starter config sync_systemd_unit_name must be nonempty"
+    assert isinstance(sync_systemd_timer_name, str), "starter config sync_systemd_timer_name must be a string"
+    assert sync_systemd_timer_name.strip(), "starter config sync_systemd_timer_name must be nonempty"
+    assert isinstance(sync_state_dir, str), "starter config sync_state_dir must be a string"
     assert search_max_results > 0, "starter config search_max_results must be positive"
     assert search_max_tokens > 0, "starter config search_max_tokens must be positive"
     return StarterConfig(
         default_vault=Path(default_vault).expanduser(),
+        default_vault_remote=default_vault_remote,
+        default_vault_branch=default_vault_branch,
         global_scopes=tuple(global_scopes),
         search_max_results=search_max_results,
         search_max_tokens=search_max_tokens,
+        default_sync_interval=default_sync_interval,
+        sync_systemd_unit_name=sync_systemd_unit_name,
+        sync_systemd_timer_name=sync_systemd_timer_name,
+        sync_state_dir=Path(sync_state_dir).expanduser(),
     )
+
+
+def default_metadata_schema() -> JsonObject:
+    payload = tomllib.loads(resources.files("agent_memory.defaults").joinpath("metadata_schema.toml").read_text(encoding="utf-8"))
+    fields = payload["fields"]
+    assert isinstance(fields, dict), "metadata schema config fields must be a table"
+    schema: JsonObject = {}
+    for name, entry in fields.items():
+        assert isinstance(name, str), "metadata schema field names must be strings"
+        assert isinstance(entry, dict), f"metadata schema field {name} must be a table"
+        required = entry.get("required")
+        field_type = entry.get("type")
+        assert isinstance(required, bool), f"metadata schema field {name} required must be a boolean"
+        assert isinstance(field_type, str), f"metadata schema field {name} type must be a string"
+        record: JsonObject = {"required": required, "type": field_type}
+        applies_to = entry.get("applies_to")
+        if applies_to is not None:
+            assert isinstance(applies_to, str), f"metadata schema field {name} applies_to must be a string"
+            record["applies_to"] = applies_to
+        schema[name] = record
+    return schema
 
 
 @dataclass(frozen=True)
@@ -257,46 +351,75 @@ LinkNeighborProvider = Callable[[ProjectConfig, str], tuple[str, ...]]
 
 
 def init_global_vault(vault: Path) -> JsonObject:
-    vault.mkdir(parents=True)
-    run_checked(["git", "init"], cwd=vault)
+    if not vault.exists():
+        vault.mkdir(parents=True)
+    else:
+        assert vault.is_dir(), f"vault must be a directory: {vault}"
+    if not (vault / ".git").is_dir():
+        run_checked(["git", "init"], cwd=vault)
+    run_checked(["git", "config", "--local", "init.defaultBranch", SYNC_REMOTE_BRANCH], cwd=vault)
     configure_vault_git(vault)
-    write_new_file(vault / ".gitignore", f"{ZK_NOTEBOOK_DB_IGNORE}\n")
-    run_checked(["zk", "--no-input", "init", str(vault)], cwd=vault)
-    write_agent_memory_marker(vault)
-    for relative_dir in VAULT_DIRECTORIES:
-        (vault / relative_dir).mkdir(parents=True)
-    write_new_file(
-        vault / "index.md",
-        render_memory(
-            {"okf_version": OKF_VERSION},
-            parent_index_body("Agent Memory Vault", ROOT_INDEX_ENTRIES),
-        ),
-    )
-    write_new_file(
-        vault / "global" / "index.md",
-        render_memory(
-            {"okf_version": OKF_VERSION},
-            parent_index_body(
-                "Global Memory",
-                directory_index_entries(MEMORY_TYPE_DIRECTORY_NAMES, index_descriptions(MemoryScope.GLOBAL)),
+    set_vault_default_branch(vault, SYNC_REMOTE_BRANCH)
+    configure_vault_remote(vault)
+    write_expected_file(vault / ".gitignore", f"{ZK_NOTEBOOK_DB_IGNORE}\n")
+    if not (vault / "index.md").exists():
+        run_checked(["zk", "--no-input", "init", str(vault)], cwd=vault)
+        run_checked(["iwe", "init"], cwd=vault)
+        for relative_dir in VAULT_DIRECTORIES:
+            (vault / relative_dir).mkdir(parents=True)
+        write_new_file(
+            vault / "index.md",
+            render_memory(
+                {"okf_version": OKF_VERSION},
+                parent_index_body("Agent Memory Vault", ROOT_INDEX_ENTRIES),
             ),
-        ),
-    )
-    write_section_indexes(vault / "global", MEMORY_TYPE_DIRECTORY_NAMES)
-    write_new_file(vault / "_meta" / "projects.toml", tomli_w.dumps({"projects": []}))
-    index_zk_notebook(vault)
-    commit_vault_changes(vault, "Initialize agent-memory vault")
+        )
+        write_new_file(
+            vault / "global" / "index.md",
+            render_memory(
+                {"okf_version": OKF_VERSION},
+                parent_index_body(
+                    "Global Memory",
+                    directory_index_entries(MEMORY_TYPE_DIRECTORY_NAMES, index_descriptions(MemoryScope.GLOBAL)),
+                ),
+            ),
+        )
+        write_section_indexes(vault / "global", MEMORY_TYPE_DIRECTORY_NAMES)
+        write_new_file(vault / "_meta" / "projects.toml", tomli_w.dumps({"projects": []}))
+        index_zk_notebook(vault)
+        commit_vault_changes(vault, "Initialize agent-memory vault")
     return {"vault": str(vault)}
 
 
-def write_agent_memory_marker(vault: Path) -> None:
-    # The vault's agent-memory metadata marker. Its presence proves the vault was
-    # initialized by this tool; the file is asserted but never read, so it carries only
-    # the marker version. liwe loads notes directly from the vault root in-process, so no
-    # .iwe/ config directory is created.
-    marker_dir = vault / ".agents" / "memories"
-    marker_dir.mkdir(parents=True)
-    write_new_file(marker_dir / "config.toml", tomli_w.dumps({"okf_version": OKF_VERSION}))
+def set_vault_default_branch(vault: Path, branch: str) -> None:
+    current = run_checked_optional(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=vault)
+    if current.returncode != 0:
+        run_checked(["git", "checkout", "-b", branch], cwd=vault)
+        return
+    current_branch = current.stdout.strip()
+    if current_branch == "HEAD":
+        run_checked(["git", "checkout", "-b", branch], cwd=vault)
+        return
+    if current_branch != branch:
+        run_checked(["git", "branch", "-M", current_branch, branch], cwd=vault)
+
+
+def configure_vault_remote(vault: Path) -> None:
+    starter = starter_config()
+    result = subprocess.run(
+        ["git", "remote", "get-url", SYNC_REMOTE],
+        cwd=vault,
+        check=False,
+        text=True,
+        capture_output=True,
+    )
+    if result.returncode == 0:
+        existing = result.stdout.strip()
+        assert existing == starter.default_vault_remote, f"conflicting vault remote: {existing}"
+        return
+    if result.returncode not in (2, 128):
+        raise RuntimeError(f"unexpected git remote get-url exit code for {SYNC_REMOTE}: {result.returncode}\nstdout: {result.stdout}\nstderr: {result.stderr}")
+    run_checked(["git", "remote", "add", SYNC_REMOTE, starter.default_vault_remote], cwd=vault)
 
 
 def init_project(vault: Path, cwd: Path) -> JsonObject:
@@ -323,7 +446,6 @@ def init_project(vault: Path, cwd: Path) -> JsonObject:
     for directory in MEMORY_TYPE_DIRECTORY_NAMES:
         (project_dir / directory).mkdir()
     write_section_indexes(project_dir, MEMORY_TYPE_DIRECTORY_NAMES)
-    install_project_agent_state_links(git_root, project_dir)
     append_index_link(
         vault / "index.md",
         project_id,
@@ -445,7 +567,7 @@ def update_memory(
     config = load_project_config(cwd)
     transition = memory_transition(config, key, title, memory_type, content)
     if transition.new_key != transition.old_key:
-        iwe.rename(config.vault, transition.old_key, transition.new_key)
+        run_checked(["iwe", "rename", transition.old_key, transition.new_key], cwd=config.vault)
     write_memory(transition.destination_path, transition.metadata, transition.body)
     sync_memory_transition_indexes(transition)
     index_zk_notebook(config.vault)
@@ -462,7 +584,7 @@ def delete_memory(key: str, cwd: Path) -> JsonObject:
     document = read_memory(path)
     title = metadata_string(document.metadata, "title")
     remove_index_link(path.parent / "index.md", title)
-    iwe.delete(config.vault, key)
+    run_checked(["iwe", "delete", key, "-f", "keys"], cwd=config.vault)
     index_zk_notebook(config.vault)
     commit_vault_changes(config.vault, f"Delete memory: {title}")
     return {"deleted": key}
@@ -538,13 +660,6 @@ def key_search_records(config: ProjectConfig, scope: SearchScope, query: str) ->
 
 
 def exact_content_records(config: ProjectConfig, scope: SearchScope, query: str) -> list[JsonObject]:
-    roots = [str(root) for root in search_roots(config, scope)]
-    # span plan cards too, so one query covers both memories and plans (issue #4). Plans
-    # are project-scoped, so include them whenever the scope reaches the project.
-    if scope in (SearchScope.PROJECT, SearchScope.BOTH):
-        # An initialized project always has its plans/ directory (it is also the
-        # MemoryType.PLAN directory), so it is unconditionally a valid search root.
-        roots.append(str(project_plans_root(config, load_card_system_config())))
     output = run_ripgrep_search(
         [
             "rg",
@@ -552,7 +667,7 @@ def exact_content_records(config: ProjectConfig, scope: SearchScope, query: str)
             "--with-filename",
             "--fixed-strings",
             query,
-            *roots,
+            *[str(root) for root in search_roots(config, scope)],
         ],
         cwd=config.vault,
     )
@@ -803,22 +918,15 @@ def json_int(payload: JsonObject, key: str) -> int:
 
 def retrieve_memory(key: str, cwd: Path) -> str:
     config = load_project_config(cwd)
-    try:
-        return iwe.retrieve(config.vault, key)
-    except KeyError as exc:
-        raise AssertionError(
-            "retrieve expects a full vault-relative key. "
-            f"Could not resolve `{key}`. "
-            'Use `agent-memory search --scope both "<term>"` to discover keys, then retrieve a result such as '
-            "`projects/<project-id>/decisions/parser-choice` or "
-            "`projects/<project-id>/plans/features/FEATURE-ID/FEATURE-ID`."
-        ) from exc
+    result = run_checked(["iwe", "retrieve", "-k", key], cwd=config.vault)
+    return result.stdout
 
 
 def squash_memory(key: str, depth: int, cwd: Path) -> str:
     assert depth > 0, f"squash depth must be positive: {depth}"
     config = load_project_config(cwd)
-    return iwe.squash(config.vault, key, depth)
+    result = run_checked(["iwe", "squash", key, "--depth", str(depth)], cwd=config.vault)
+    return result.stdout
 
 
 def split_memory(key: str, section: str, cwd: Path) -> JsonObject:
@@ -827,9 +935,9 @@ def split_memory(key: str, section: str, cwd: Path) -> JsonObject:
     source_title = metadata_string(source_document.metadata, "title")
     memory_type = MemoryType(metadata_string(source_document.metadata, "type"))
     scope = MemoryScope(metadata_string(source_document.metadata, "scope"))
-    affected_keys = iwe.extract(config.vault, key, section)
+    result = run_checked(["iwe", "extract", key, "--section", section, "-f", "keys"], cwd=config.vault)
     extracted_keys: list[str] = []
-    for affected_key in affected_keys:
+    for affected_key in result.stdout.splitlines():
         if affected_key == key:
             continue
         extracted_path = memory_path_for_key(config, affected_key)
@@ -842,15 +950,15 @@ def split_memory(key: str, section: str, cwd: Path) -> JsonObject:
     assert extracted_keys, "split must create at least one extracted memory"
     index_zk_notebook(config.vault)
     commit_vault_changes(config.vault, f"Split memory section: {section}")
-    return {"key": key, "section": section, "output": json_list(affected_keys), "extracted": json_list(extracted_keys)}
+    return {"key": key, "section": section, "output": result.stdout, "extracted": json_list(extracted_keys)}
 
 
 def merge_memory(key: str, reference: str, cwd: Path) -> JsonObject:
     config = load_project_config(cwd)
-    affected_keys = iwe.inline(config.vault, key, reference)
+    result = run_checked(["iwe", "inline", key, "--reference", reference, "-f", "keys"], cwd=config.vault)
     index_zk_notebook(config.vault)
     commit_vault_changes(config.vault, f"Merge memory reference: {reference}")
-    return {"key": key, "reference": reference, "output": json_list(affected_keys)}
+    return {"key": key, "reference": reference, "output": result.stdout}
 
 
 def move_memory(key: str, destination: str, cwd: Path) -> JsonObject:
@@ -866,7 +974,7 @@ def move_memory(key: str, destination: str, cwd: Path) -> JsonObject:
     memory_type = MemoryType(metadata_string(source_document.metadata, "type"))
     title = metadata_string(source_document.metadata, "title")
     description = metadata_string(source_document.metadata, "description")
-    iwe.rename(config.vault, key, destination_key)
+    run_checked(["iwe", "rename", key, destination_key], cwd=config.vault)
 
     moved_document = read_memory(destination_path)
     moved_metadata = PromotedNoteMetadata(
@@ -905,6 +1013,14 @@ def move_memory(key: str, destination: str, cwd: Path) -> JsonObject:
     return {"key": destination_key, "path": str(destination_path)}
 
 
+def run_checked(args: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True)
+
+
+def run_checked_optional(args: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(args, cwd=cwd, check=False, text=True, capture_output=True)
+
+
 def check_dependency(dependency: DependencyCheck, cwd: Path) -> JsonObject:
     if shutil.which(dependency.command[0]) is None:
         raise DependencyError(
@@ -934,25 +1050,545 @@ def basic_doctor(cwd: Path) -> JsonObject:
     }
 
 
+def systemd_unit_paths(starter: StarterConfig) -> tuple[Path, Path]:
+    return (
+        SYSTEMD_USER_DIR / f"{starter.sync_systemd_unit_name}.service",
+        SYSTEMD_USER_DIR / f"{starter.sync_systemd_timer_name}.timer",
+    )
+
+
+def sync_state_file() -> Path:
+    return starter_config().sync_state_dir / "state.json"
+
+
+def command_result_error(stage: str, result: subprocess.CompletedProcess[str]) -> JsonObject:
+    return {
+        "stage": stage,
+        "returncode": result.returncode,
+        "stdout": result.stdout,
+        "stderr": result.stderr,
+    }
+
+
+def missing_command_error(stage: str, command: str) -> JsonObject:
+    return {
+        "stage": stage,
+        "returncode": None,
+        "stdout": "",
+        "stderr": f"missing required command: {command}",
+    }
+
+
+def systemd_timer_status(args: Sequence[str], stage: str, true_state: str, false_states: set[str]) -> JsonObject:
+    result = run_checked_optional(args, cwd=Path.cwd())
+    state = result.stdout.strip()
+    if result.returncode == 0:
+        return {"ok": True, "value": True, "state": state or true_state, "error": None}
+    if state in false_states:
+        return {"ok": True, "value": False, "state": state, "error": None}
+    return {"ok": False, "value": None, "state": "error", "error": command_result_error(stage, result)}
+
+
+def systemd_is_enabled(timer_name: str) -> JsonObject:
+    return systemd_timer_status(
+        ["systemctl", "--user", "is-enabled", f"{timer_name}.timer"],
+        "systemd_is_enabled",
+        "enabled",
+        {"disabled"},
+    )
+
+
+def systemd_is_active(timer_name: str) -> JsonObject:
+    return systemd_timer_status(
+        ["systemctl", "--user", "is-active", f"{timer_name}.timer"],
+        "systemd_is_active",
+        "active",
+        {"inactive"},
+    )
+
+
+def load_sync_state() -> dict[str, JsonObject]:
+    state_file = sync_state_file()
+    if not state_file.is_file():
+        return {}
+    loaded = json.loads(state_file.read_text(encoding="utf-8"))
+    assert isinstance(loaded, dict), "sync state file must be a table"
+    normalized: dict[str, JsonObject] = {}
+    for vault_path, value in loaded.items():
+        assert isinstance(vault_path, str), "sync state keys must be vault path strings"
+        assert isinstance(value, dict), "sync state values must be objects"
+        normalized[vault_path] = value
+    return normalized
+
+
+def write_sync_state(state: dict[str, JsonObject]) -> None:
+    state_file = sync_state_file()
+    state_file.parent.mkdir(parents=True, exist_ok=True)
+    state_file.write_text(json.dumps(state, indent=2), encoding="utf-8")
+
+
+def set_sync_state(vault: Path, value: JsonObject) -> None:
+    state = load_sync_state()
+    state[str(vault.resolve())] = value
+    write_sync_state(state)
+
+
+def clear_sync_state(vault: Path) -> None:
+    state = load_sync_state()
+    state.pop(str(vault.expanduser().resolve()), None)
+    write_sync_state(state)
+
+
+def load_project_vault_or_none(cwd: Path) -> Path | None:
+    try:
+        return load_project_config(cwd).vault
+    except ProjectNotInitializedError:
+        return None
+
+
+def status_sync(vault: Path | None) -> JsonObject:
+    starter = starter_config()
+    unit_path, timer_path = systemd_unit_paths(starter)
+    record: JsonObject = {}
+    if vault is not None:
+        state = load_sync_state()
+        state_key = str(vault.resolve())
+        if state_key in state:
+            record = state[state_key]
+    details: JsonObject = {
+        "unit": str(unit_path),
+        "timer": str(timer_path),
+        "vault": str(vault) if vault is not None else None,
+        "origin": None,
+        "branch": None,
+        "clean": False,
+        "installed": False,
+        "enabled": False,
+        "active": False,
+        "interval": starter.default_sync_interval,
+        "last_attempt_at": None,
+        "last_success_at": None,
+        "last_failure_at": None,
+        "last_status": None,
+        "conflict_branch": None,
+        "conflict_pr": None,
+        "last_error": None,
+        "gh_auth": None,
+        "systemd": None,
+    }
+    if vault is None:
+        return details
+    details["origin"] = sync_remote(vault)
+    details["branch"] = git_branch(vault)
+    details["clean"] = is_worktree_clean(vault)
+    details["installed"] = unit_path.exists() and timer_path.exists()
+    if details["installed"] is True:
+        enabled = systemd_is_enabled(starter.sync_systemd_timer_name)
+        active = systemd_is_active(starter.sync_systemd_timer_name)
+    else:
+        enabled = {"ok": True, "value": False, "state": "not_installed", "error": None}
+        active = {"ok": True, "value": False, "state": "not_installed", "error": None}
+    details["enabled"] = enabled["value"]
+    details["active"] = active["value"]
+    details["systemd"] = {"enabled": enabled, "active": active}
+    for key in (
+        "last_attempt_at",
+        "last_success_at",
+        "last_failure_at",
+        "last_status",
+        "conflict_branch",
+        "conflict_pr",
+        "last_error",
+    ):
+        details[key] = record.get(key)
+    if details["branch"] is not None and str(details["branch"]).startswith(SYNC_CONFLICT_PREFIX):
+        details["gh_auth"] = gh_auth_status()
+    return details
+
+
 def doctor(cwd: Path) -> JsonObject:
     basic = basic_doctor(cwd)
     config = load_project_config(cwd)
     git_root = git_root_for(cwd)
-    project_dir = config.vault / "projects" / config.project_id
     assert (config.vault / ".zk" / "config.toml").is_file(), "vault must be initialized with zk"
     assert (config.vault / ".zk" / "templates" / "default.md").is_file(), "zk default template must exist"
     return {
         "vault": str(config.vault),
         "project_id": config.project_id,
         "project_root": str(git_root),
-        "agent_state": project_agent_state_records(git_root, project_dir),
+        "tools": basic["tools"],
+        "dependencies": basic["dependencies"],
+        "sync": status_sync(config.vault),
+    }
+
+
+def status(cwd: Path) -> JsonObject:
+    basic = basic_doctor(cwd)
+    vault = load_project_vault_or_none(cwd)
+    return {
+        "project_root": str(git_root_for(cwd)),
+        "vault_initialized": vault is not None,
+        "vault": str(vault) if vault is not None else None,
+        "sync": status_sync(vault),
         "tools": basic["tools"],
         "dependencies": basic["dependencies"],
     }
 
 
-def run_checked(args: Sequence[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(args, cwd=cwd, check=True, text=True, capture_output=True)
+def sync_install(vault: Path, interval: str, cwd: Path) -> JsonObject:
+    assert _is_sync_interval(interval), f"invalid sync interval: {interval}"
+    command = executable_path()
+    check_dependency(SYNC_DEPENDENCIES[1], cwd)
+    starter = starter_config()
+    unit_path, timer_path = systemd_unit_paths(starter)
+    assert not unit_path.exists(), f"systemd unit already exists: {unit_path}"
+    assert not timer_path.exists(), f"systemd timer already exists: {timer_path}"
+    resolved_vault = vault.expanduser().resolve()
+    assert resolved_vault.is_dir(), f"vault does not exist: {resolved_vault}"
+    assert not is_conflict_branch(resolved_vault), "cannot install sync while vault is on a conflict branch"
+    unit_path.parent.mkdir(parents=True, exist_ok=True)
+    timer_path.parent.mkdir(parents=True, exist_ok=True)
+    unit_path.write_text(render_systemd_unit(starter.sync_systemd_unit_name, command, resolved_vault), encoding="utf-8")
+    timer_path.write_text(render_systemd_timer(starter.sync_systemd_timer_name, starter.sync_systemd_unit_name, interval), encoding="utf-8")
+    set_sync_state(resolved_vault, {"vault": str(resolved_vault), "interval": interval})
+    run_checked(["systemctl", "--user", "daemon-reload"], cwd=cwd)
+    return {"vault": str(resolved_vault), "unit": str(unit_path), "timer": str(timer_path), "interval": interval}
+
+
+def sync_enable(cwd: Path) -> JsonObject:
+    starter = starter_config()
+    check_dependency(SYNC_DEPENDENCIES[1], cwd)
+    run_checked(["systemctl", "--user", "enable", "--now", f"{starter.sync_systemd_timer_name}.timer"], cwd=cwd)
+    return {"timer": f"{starter.sync_systemd_timer_name}.timer", "enabled": True}
+
+
+def sync_disable(cwd: Path) -> JsonObject:
+    starter = starter_config()
+    check_dependency(SYNC_DEPENDENCIES[1], cwd)
+    run_checked(["systemctl", "--user", "disable", "--now", f"{starter.sync_systemd_timer_name}.timer"], cwd=cwd)
+    return {"timer": f"{starter.sync_systemd_timer_name}.timer", "enabled": False}
+
+
+def sync_remove(vault: Path, cwd: Path) -> JsonObject:
+    starter = starter_config()
+    check_dependency(SYNC_DEPENDENCIES[1], cwd)
+    unit_path, timer_path = systemd_unit_paths(starter)
+    run_checked(["systemctl", "--user", "disable", "--now", f"{starter.sync_systemd_timer_name}.timer"], cwd=cwd)
+    if timer_path.exists():
+        timer_path.unlink()
+    if unit_path.exists():
+        unit_path.unlink()
+    run_checked(["systemctl", "--user", "daemon-reload"], cwd=cwd)
+    clear_sync_state(vault.expanduser())
+    return {"installed": False, "unit": str(unit_path), "timer": str(timer_path), "vault": str(vault.expanduser())}
+
+
+def sync_run(vault: Path, cwd: Path) -> JsonObject:
+    target_vault = vault.expanduser().resolve()
+    starter = starter_config()
+    check_dependency(SYNC_DEPENDENCIES[0], cwd)
+    assert target_vault.is_dir(), f"vault must be a directory: {target_vault}"
+    assert is_vault_initialized(target_vault), "vault must be initialized"
+    assert not is_vault_in_git_operation(target_vault), "vault has pending git operation state"
+    assert not is_conflict_branch(target_vault), "vault is on an active sync-conflict branch"
+    assert sync_branch_is_main(target_vault, starter.default_vault_branch), f"vault branch must be {starter.default_vault_branch}"
+    remote = sync_remote(target_vault)
+    branch = starter.default_vault_branch
+    command = f"agent-memory sync run --vault {target_vault}"
+    now = datetime.now(tz=UTC)
+    had_commit = commit_if_dirty(target_vault)
+    run_checked(["git", "fetch", "origin", branch], cwd=target_vault)
+    rebase = run_checked_optional(["git", "rebase", f"{SYNC_REMOTE}/{branch}"], cwd=target_vault)
+    if rebase.returncode == 0:
+        push = run_checked_optional(["git", "push", remote, f"HEAD:{branch}"], cwd=target_vault)
+        if push.returncode != 0:
+            update_sync_state_on_failure(target_vault, command, branch, remote, now, push)
+            raise RuntimeError(f"sync push failed: {push.stderr.strip() or push.stdout.strip()}")
+        set_sync_state(
+            target_vault,
+            {
+                "vault": str(target_vault),
+                "interval": starter.default_sync_interval,
+                "last_attempt_at": now.isoformat(),
+                "last_success_at": now.isoformat(),
+                "last_status": "success",
+                "last_command": command,
+                "conflict_branch": None,
+                "conflict_pr": None,
+                "remote": remote,
+                "base": branch,
+                "last_error": None,
+            },
+        )
+        return {
+            "status": "success",
+            "vault": str(target_vault),
+            "branch": branch,
+            "remote": remote,
+            "push_output": push.stdout.strip() if push.stdout else "",
+            "had_commit": had_commit,
+        }
+
+    # Rebase conflict path: capture conflict context, create conflict branch, push and
+    # open a PR against main.
+    run_checked(["git", "rebase", "--abort"], cwd=target_vault)
+    conflict_branch = f"{SYNC_CONFLICT_PREFIX}{now.strftime('%Y%m%dT%H%M%SZ')}"
+    run_checked(["git", "checkout", "-B", conflict_branch], cwd=target_vault)
+    conflict_push = run_checked_optional(["git", "push", remote, f"HEAD:{conflict_branch}"], cwd=target_vault)
+    if conflict_push.returncode != 0:
+        record_sync_failure(
+            target_vault,
+            command,
+            branch,
+            remote,
+            now,
+            "conflict_push_failed",
+            command_result_error("conflict_branch_push", conflict_push),
+            conflict_branch,
+            None,
+        )
+        raise RuntimeError(f"sync conflict branch push failed: {conflict_push.stderr.strip() or conflict_push.stdout.strip()}")
+
+    gh_error = gh_dependency_error(target_vault)
+    if gh_error:
+        record_sync_failure(target_vault, command, branch, remote, now, "conflict_pr_failed", gh_error, conflict_branch, None)
+        raise RuntimeError(f"sync conflict PR creation unavailable: {gh_error['stderr']}")
+
+    gh_auth = run_checked_optional(["gh", "auth", "status"], cwd=target_vault)
+    if gh_auth.returncode != 0:
+        record_sync_failure(
+            target_vault,
+            command,
+            branch,
+            remote,
+            now,
+            "conflict_pr_failed",
+            command_result_error("gh_auth_status", gh_auth),
+            conflict_branch,
+            None,
+        )
+        raise RuntimeError(f"sync conflict PR auth failed: {gh_auth.stderr.strip() or gh_auth.stdout.strip()}")
+
+    pr_result = create_conflict_pull_request(target_vault, conflict_branch, command, branch, remote, rebase.stdout, rebase.stderr)
+    if pr_result.returncode != 0:
+        record_sync_failure(
+            target_vault,
+            command,
+            branch,
+            remote,
+            now,
+            "conflict_pr_failed",
+            command_result_error("gh_pr_create", pr_result),
+            conflict_branch,
+            None,
+        )
+        raise RuntimeError(f"sync conflict PR creation failed: {pr_result.stderr.strip() or pr_result.stdout.strip()}")
+    pr_url = pr_result.stdout.strip()
+    assert pr_url, "gh pr create returned an empty PR URL"
+    set_sync_state(
+        target_vault,
+        {
+            "vault": str(target_vault),
+            "interval": starter.default_sync_interval,
+            "last_attempt_at": now.isoformat(),
+            "last_failure_at": now.isoformat(),
+            "last_status": "conflict",
+            "last_command": command,
+            "remote": remote,
+            "base": branch,
+            "conflict_branch": conflict_branch,
+            "conflict_pr": pr_url,
+            "last_error": (rebase.stderr.strip() or rebase.stdout.strip()),
+        },
+    )
+    raise RuntimeError(f"sync conflict detected on {target_vault}; created branch {conflict_branch}")
+
+
+def create_conflict_pull_request(
+    vault: Path,
+    branch: str,
+    command: str,
+    base: str,
+    remote: str,
+    stdout: str,
+    stderr: str,
+) -> subprocess.CompletedProcess[str]:
+    body = SYNC_BODY_TEMPLATE.format(
+        command=command,
+        base=base,
+        remote=remote,
+        stdout=stdout,
+        stderr=stderr,
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        body_file = Path(directory) / "agent-memory-sync-conflict.md"
+        body_file.write_text(body, encoding="utf-8")
+        result = run_checked_optional(
+            [
+                "gh",
+                "pr",
+                "create",
+                "--base",
+                base,
+                "--head",
+                branch,
+                "--title",
+                SYNC_PR_TITLE,
+                "--body-file",
+                str(body_file),
+            ],
+            cwd=vault,
+        )
+    return result
+
+
+def sync_remote(vault: Path) -> str:
+    result = run_checked(["git", "remote", "get-url", SYNC_REMOTE], cwd=vault)
+    return result.stdout.strip()
+
+
+def is_vault_initialized(vault: Path) -> bool:
+    return (vault / ".zk" / "config.toml").is_file()
+
+
+def is_worktree_clean(vault: Path) -> bool:
+    return not bool(run_checked(["git", "status", "--short"], cwd=vault).stdout.strip())
+
+
+def is_vault_in_git_operation(vault: Path) -> bool:
+    git_root = run_checked(["git", "rev-parse", "--show-toplevel"], cwd=vault).stdout.strip()
+    lock_root = Path(git_root) / ".git"
+    return (
+        (lock_root / "MERGE_HEAD").is_file() or (lock_root / "CHERRY_PICK_HEAD").is_file() or (lock_root / "rebase-apply").is_file() or (lock_root / "rebase-merge").is_file()
+    )
+
+
+def sync_branch_is_main(vault: Path, expected: str) -> bool:
+    return git_branch(vault) == expected
+
+
+def git_branch(vault: Path) -> str:
+    return run_checked(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=vault).stdout.strip()
+
+
+def is_conflict_branch(vault: Path) -> bool:
+    return git_branch(vault).startswith(SYNC_CONFLICT_PREFIX)
+
+
+def commit_if_dirty(vault: Path) -> bool:
+    if is_worktree_clean(vault):
+        return False
+    run_checked(["git", "add", "--all", "."], cwd=vault)
+    run_checked(["git", "commit", "-m", "Sync local vault changes"], cwd=vault)
+    return True
+
+
+def update_sync_state_on_failure(
+    vault: Path,
+    command: str,
+    base: str,
+    remote: str,
+    now: datetime,
+    push: subprocess.CompletedProcess[str],
+) -> None:
+    set_sync_state(
+        vault,
+        {
+            "vault": str(vault),
+            "last_attempt_at": now.isoformat(),
+            "last_failure_at": now.isoformat(),
+            "last_status": "failed",
+            "last_command": command,
+            "remote": remote,
+            "base": base,
+            "conflict_branch": None,
+            "conflict_pr": None,
+            "last_error": command_result_error("push_main", push),
+        },
+    )
+
+
+def record_sync_failure(
+    vault: Path,
+    command: str,
+    base: str,
+    remote: str,
+    now: datetime,
+    status_value: str,
+    last_error: JsonObject,
+    conflict_branch: JsonValue,
+    conflict_pr: JsonValue,
+) -> None:
+    set_sync_state(
+        vault,
+        {
+            "vault": str(vault),
+            "last_attempt_at": now.isoformat(),
+            "last_failure_at": now.isoformat(),
+            "last_status": status_value,
+            "last_command": command,
+            "remote": remote,
+            "base": base,
+            "conflict_branch": conflict_branch,
+            "conflict_pr": conflict_pr,
+            "last_error": last_error,
+        },
+    )
+
+
+def gh_dependency_error(cwd: Path) -> JsonObject:
+    dependency = SYNC_DEPENDENCIES[2]
+    if shutil.which(dependency.command[0]) is None:
+        return missing_command_error("gh_dependency", dependency.command[0])
+    result = run_checked_optional(dependency.command, cwd=cwd)
+    if result.returncode != 0:
+        return command_result_error("gh_dependency", result)
+    return {}
+
+
+def executable_path() -> str:
+    executable = shutil.which("agent-memory")
+    assert executable is not None, "agent-memory must be discoverable on PATH"
+    return executable
+
+
+def _is_sync_interval(value: str) -> bool:
+    return bool(re.fullmatch(r"\d+[smhd]", value))
+
+
+def render_systemd_unit(unit_name: str, command: str, vault: Path) -> str:
+    return (
+        "[Unit]\n"
+        "Description=agent-memory vault auto-sync service\n"
+        "\n"
+        "[Service]\n"
+        "Type=oneshot\n"
+        f"ExecStart={command} sync run --vault {vault}\n"
+        "\n"
+        "[Install]\n"
+        "WantedBy=default.target\n"
+    )
+
+
+def render_systemd_timer(timer_name: str, unit_name: str, interval: str) -> str:
+    return (
+        "[Unit]\n"
+        "Description=agent-memory vault auto-sync timer\n"
+        "\n"
+        "[Timer]\n"
+        "OnBootSec=2min\n"
+        f"OnUnitActiveSec={interval}\n"
+        "Persistent=true\n"
+        f"Unit={unit_name}.service\n"
+        "\n"
+        "[Install]\n"
+        "WantedBy=timers.target\n"
+    )
+
+
+def gh_auth_status() -> str:
+    result = run_checked_optional(["gh", "auth", "status"], cwd=Path.cwd())
+    return result.stdout.strip() if result.returncode == 0 else result.stderr.strip()
 
 
 def commit_vault_changes(vault: Path, message: str) -> None:
@@ -986,45 +1622,11 @@ def write_new_file(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
-def install_project_agent_state_links(git_root: Path, project_dir: Path) -> None:
-    for name in PROJECT_AGENT_STATE_DIRECTORIES:
-        install_project_agent_state_link(git_root, project_dir, name)
-
-
-def install_project_agent_state_link(git_root: Path, project_dir: Path, name: str) -> None:
-    repo_path = git_root / name
-    vault_path = project_dir
-    if repo_path.is_symlink():
-        assert repo_path.resolve() == vault_path.resolve(), f"refusing to replace foreign symlink {repo_path}"
+def write_expected_file(path: Path, content: str) -> None:
+    if path.exists():
+        assert path.read_text(encoding="utf-8") == content, f"refusing to overwrite {path}"
         return
-    if repo_path.exists():
-        assert repo_path.is_dir(), f"refusing to replace non-directory {repo_path}"
-        migrate_directory_contents(repo_path, vault_path)
-        repo_path.rmdir()
-    repo_path.symlink_to(vault_path, target_is_directory=True)
-
-
-def migrate_directory_contents(source: Path, destination: Path) -> None:
-    for child in tuple(source.iterdir()):
-        target = destination / child.name
-        if child.is_dir() and not child.is_symlink() and target.is_dir() and not target.is_symlink():
-            migrate_directory_contents(child, target)
-            child.rmdir()
-            continue
-        assert not target.exists() and not target.is_symlink(), f"refusing to overwrite migrated path {target}"
-        shutil.move(str(child), str(target))
-
-
-def project_agent_state_records(git_root: Path, project_dir: Path) -> list[JsonValue]:
-    records: list[JsonValue] = []
-    for name in PROJECT_AGENT_STATE_DIRECTORIES:
-        repo_path = git_root / name
-        vault_path = project_dir
-        assert vault_path.is_dir(), f"project agent state directory is missing: {vault_path}"
-        assert repo_path.is_symlink(), f"project agent state path is not a symlink: {repo_path}"
-        assert repo_path.resolve() == vault_path.resolve(), f"project agent state path points outside the vault project: {repo_path}"
-        records.append({"name": name, "repo_path": str(repo_path), "vault_path": str(vault_path)})
-    return records
+    path.write_text(content, encoding="utf-8")
 
 
 def agents_pointer_section(vault: Path, project_id: str) -> str:
@@ -1034,7 +1636,6 @@ def agents_pointer_section(vault: Path, project_id: str) -> str:
         "# Agent memory\n\n"
         f"This repository uses the central agent memory vault at `{vault}`.\n\n"
         f"Project memory key: `projects/{project_id}/index`.\n\n"
-        "Repository `.agents` and `.hermes` paths are symlinks to the same vault-owned project directory.\n\n"
         "Before changing architecture, search both project and global memory:\n\n"
         "```bash\n"
         'agent-memory search --scope both "<task or subsystem>"\n'
@@ -1154,9 +1755,24 @@ def remove_index_link(index_path: Path, title: str) -> None:
     index_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def metadata_string(metadata: dict[str, MetadataValue], key: str) -> str:
+FRONTMATTER_REPAIR_HINT = (
+    " Fix the note frontmatter immediately, then rerun the command. "
+    "To inspect the required metadata contract, run `agent-memory inspect schema --format json`. "
+    "If you believe the tool is broken or this diagnostic should be more helpful, file an issue: "
+    "https://github.com/dzackgarza/agent-memory/issues."
+)
+
+
+def frontmatter_error(problem: str, *, path: Path | None = None) -> str:
+    if path is None:
+        return problem
+    return f"{path}: {problem}.{FRONTMATTER_REPAIR_HINT}"
+
+
+def metadata_string(metadata: dict[str, MetadataValue], key: str, *, path: Path | None = None) -> str:
+    assert key in metadata, frontmatter_error(f"frontmatter missing required field {key}", path=path)
     value = metadata[key]
-    assert isinstance(value, str), f"metadata field {key} must be a string"
+    assert isinstance(value, str), frontmatter_error(f"frontmatter field {key} must be a string", path=path)
     return value
 
 
@@ -1307,7 +1923,7 @@ def memory_key(vault: Path, path: Path) -> str:
 
 
 def memory_files(config: ProjectConfig, scope: SearchScope) -> tuple[Path, ...]:
-    return tuple(path for directory in memory_note_directories(config, scope) for path in sorted(directory.glob("*.md")) if path.name not in ("index.md", PLAN_DAG_FILENAME))
+    return tuple(path for directory in memory_note_directories(config, scope) for path in sorted(directory.glob("*.md")) if path.name != "index.md")
 
 
 def memory_note_directories(config: ProjectConfig, scope: SearchScope) -> tuple[Path, ...]:
@@ -1321,20 +1937,39 @@ def inspect_note_records(config: ProjectConfig, scope: SearchScope) -> tuple[Not
 
 def note_record_for_path(config: ProjectConfig, path: Path) -> NoteRecord:
     document = read_memory(path)
-    stored_scope = MemoryScope(metadata_string(document.metadata, "scope"))
+    scope_text = metadata_string(document.metadata, "scope", path=path)
+    scope_values = tuple(scope.value for scope in MemoryScope)
+    assert scope_text in scope_values, frontmatter_error(
+        f"frontmatter field scope must be one of {scope_values}; got {scope_text!r}",
+        path=path,
+    )
+    stored_scope = MemoryScope(scope_text)
     layout_scope = MemoryScope(inspect_scope_for_path(config, path))
-    assert stored_scope is layout_scope, "memory note metadata scope must match vault layout"
+    assert stored_scope is layout_scope, frontmatter_error(
+        f"frontmatter field scope {stored_scope.value!r} must match vault layout {layout_scope.value!r}",
+        path=path,
+    )
+    assert "tags" in document.metadata, frontmatter_error("frontmatter missing required field tags", path=path)
     tags = document.metadata["tags"]
-    assert isinstance(tags, list), "memory tags must be a list"
-    assert all(isinstance(tag_value, str) for tag_value in tags), "memory tags must contain strings"
+    assert isinstance(tags, list), frontmatter_error("frontmatter field tags must be a string list", path=path)
+    assert all(isinstance(tag_value, str) for tag_value in tags), frontmatter_error(
+        "frontmatter field tags must be a string list",
+        path=path,
+    )
+    type_text = metadata_string(document.metadata, "type", path=path)
+    type_values = tuple(memory_type.value for memory_type in MemoryType)
+    assert type_text in type_values, frontmatter_error(
+        f"frontmatter field type must be one of {type_values}; got {type_text!r}",
+        path=path,
+    )
     return NoteRecord(
         key=memory_key(config.vault, path),
         path=path,
-        title=metadata_string(document.metadata, "title"),
-        memory_type=MemoryType(metadata_string(document.metadata, "type")),
+        title=metadata_string(document.metadata, "title", path=path),
+        memory_type=MemoryType(type_text),
         scope=stored_scope,
         tags=tuple(tags),
-        timestamp=metadata_string(document.metadata, "timestamp"),
+        timestamp=metadata_string(document.metadata, "timestamp", path=path),
         document=document,
     )
 
@@ -1414,22 +2049,33 @@ def render_memory(metadata: dict[str, MetadataValue], body: str) -> str:
 
 def read_memory(path: Path) -> MemoryDocument:
     lines = path.read_text(encoding="utf-8").splitlines(keepends=True)
-    assert lines[0].strip() == "---", "memory must start with frontmatter"
-    closing_index = next(index for index, line in enumerate(lines[1:], start=1) if line.strip() == "---")
+    assert lines, frontmatter_error("memory must start with frontmatter", path=path)
+    assert lines[0].strip() == "---", frontmatter_error("memory must start with frontmatter", path=path)
+    closing_index = next((index for index, line in enumerate(lines[1:], start=1) if line.strip() == "---"), None)
+    assert closing_index is not None, frontmatter_error("frontmatter must close with ---", path=path)
     parsed = yaml.safe_load("".join(lines[1:closing_index]))
-    assert isinstance(parsed, dict), "frontmatter must be a mapping"
+    assert isinstance(parsed, dict), frontmatter_error("frontmatter must be a mapping", path=path)
     metadata: dict[str, MetadataValue] = {}
     for key, value in parsed.items():
-        assert isinstance(key, str), "frontmatter keys must be strings"
+        assert isinstance(key, str), frontmatter_error("frontmatter keys must be strings", path=path)
         if isinstance(value, datetime):
-            assert key == "timestamp", "only timestamp may be parsed as a YAML datetime"
-            assert value.tzinfo is not None, "timestamp must include timezone information"
+            assert key == "timestamp", frontmatter_error("only timestamp may be parsed as a YAML datetime", path=path)
+            assert value.tzinfo is not None, frontmatter_error(
+                "frontmatter field timestamp must include timezone information",
+                path=path,
+            )
             metadata[key] = value.isoformat().replace("+00:00", "Z")
         elif isinstance(value, list):
-            assert all(isinstance(item, str) for item in value), "frontmatter lists must contain strings"
+            assert all(isinstance(item, str) for item in value), frontmatter_error(
+                f"frontmatter field {key} must be a string list",
+                path=path,
+            )
             metadata[key] = value
         else:
-            assert isinstance(value, str | bool), "frontmatter values must be strings, booleans, datetimes, or string lists"
+            assert isinstance(value, str | bool), frontmatter_error(
+                f"frontmatter field {key} must be a string, boolean, datetime, or string list",
+                path=path,
+            )
             metadata[key] = value
     body = "".join(lines[closing_index + 1 :])
     return MemoryDocument(metadata=metadata, body=body)
@@ -1461,6 +2107,7 @@ def inspect_overview(
 
 def inspect_schema(*, output_format: InspectOutputFormat) -> JsonObject:
     assert output_format is InspectOutputFormat.JSON, "inspect schema currently emits JSON"
+    metadata_schema = default_metadata_schema()
     return {
         "commands": {"inspect": list(INSPECT_COMMAND_NAMES)},
         "scopes": [scope.value for scope in SearchScope],
@@ -1473,7 +2120,8 @@ def inspect_schema(*, output_format: InspectOutputFormat) -> JsonObject:
             "inspect": [InspectOutputFormat.JSON.value],
             "export": [InspectExportFormat.GRAPH_JSON.value],
         },
-        "metadata_fields": list(ProjectNoteMetadata.model_fields),
+        "metadata_fields": list(metadata_schema),
+        "metadata_schema": metadata_schema,
     }
 
 
@@ -1858,120 +2506,3 @@ def json_metadata_value(value: MetadataValue) -> JsonValue:
     if isinstance(value, str | bool):
         return value
     return json_list(value)
-
-
-# --- Plan cards (issue #4): bridge the config-driven card engine to the project vault ---
-
-
-def load_card_system() -> tuple[CardSystemConfig, dict[str, type[BaseModel]]]:
-    cards_config = load_card_system_config()
-    return cards_config, build_card_models(cards_config)
-
-
-def project_plans_root(config: ProjectConfig, cards_config: CardSystemConfig) -> Path:
-    return config.vault / "projects" / config.project_id / cards_config.root
-
-
-def all_plans_roots(config: ProjectConfig, cards_config: CardSystemConfig) -> list[Path]:
-    records = load_project_records(config.vault / "_meta" / "projects.toml")
-    return [config.vault / "projects" / record["project_id"] / cards_config.root for record in records]
-
-
-def coerce_scalar_field(field_type: str, value: str) -> object:
-    assert field_type not in ("string_list", "wikilink_list"), "list fields must be appended, not coerced"
-    if field_type == "int":
-        return int(value)
-    if field_type == "number":
-        return float(value)
-    if field_type == "bool":
-        return value.lower() in ("true", "1", "yes")
-    return value
-
-
-def append_list_field(fields: dict[str, object], key: str, value: str) -> None:
-    if key not in fields:
-        fields[key] = []
-    bucket = fields[key]
-    assert isinstance(bucket, list), "list field accumulator must be a list"
-    bucket.append(value)
-
-
-def parse_card_fields(cards_config: CardSystemConfig, type_name: str, assignments: Sequence[str]) -> dict[str, object]:
-    spec = next((card_type for card_type in cards_config.card_types if card_type.name == type_name), None)
-    assert spec is not None, f"unknown card type: {type_name}"
-    field_types = {field.name: field.type for field in spec.fields}
-    fields: dict[str, object] = {}
-    for assignment in assignments:
-        assert "=" in assignment, f"field assignment must be key=value: {assignment}"
-        key, value = assignment.split("=", 1)
-        assert key in field_types, f"unknown field {key} for card type {type_name}"
-        field_type = field_types[key]
-        if field_type in ("string_list", "wikilink_list"):
-            append_list_field(fields, key, value)
-        else:
-            fields[key] = coerce_scalar_field(field_type, value)
-    return fields
-
-
-def add_plan_card(type_name: str, card_id: str, parent_id: str | None, assignments: Sequence[str], body: str, cwd: Path) -> JsonObject:
-    config = load_project_config(cwd)
-    cards_config, models = load_card_system()
-    fields = parse_card_fields(cards_config, type_name, assignments)
-    path = create_card(
-        project_plans_root(config, cards_config),
-        cards_config,
-        models,
-        type_name=type_name,
-        card_id=card_id,
-        parent_id=parent_id,
-        fields=fields,
-        body=body,
-    )
-    commit_vault_changes(config.vault, f"Add {type_name} card: {card_id}")
-    return {"id": card_id, "path": str(path)}
-
-
-def update_plan_card(card_id: str, assignments: Sequence[str], cwd: Path) -> JsonObject:
-    config = load_project_config(cwd)
-    cards_config, models = load_card_system()
-    type_name = card_type_for_id(cards_config, card_id).name
-    updates = parse_card_fields(cards_config, type_name, assignments)
-    path = update_card(project_plans_root(config, cards_config), cards_config, models, card_id, updates)
-    commit_vault_changes(config.vault, f"Update plan card: {card_id}")
-    return {"id": card_id, "path": str(path)}
-
-
-def delete_plan_card(card_id: str, cwd: Path) -> JsonObject:
-    config = load_project_config(cwd)
-    cards_config, _models = load_card_system()
-    delete_card(project_plans_root(config, cards_config), card_id)
-    commit_vault_changes(config.vault, f"Delete plan card: {card_id}")
-    return {"deleted": card_id}
-
-
-def validate_plan_cards(cwd: Path) -> JsonObject:
-    config = load_project_config(cwd)
-    cards_config, models = load_card_system()
-    records = load_card_records(all_plans_roots(config, cards_config), cards_config, models)
-    problems = validate_cards(records, cards_config)
-    return {"problems": json_list([{"kind": problem.kind, "card": problem.card_id, "detail": problem.detail} for problem in problems])}
-
-
-def write_plan_dag(cwd: Path) -> JsonObject:
-    config = load_project_config(cwd)
-    cards_config, models = load_card_system()
-    records = load_card_records(all_plans_roots(config, cards_config), cards_config, models)
-    plans_root = project_plans_root(config, cards_config)
-    plans_root.mkdir(parents=True, exist_ok=True)
-    path = plans_root / PLAN_DAG_FILENAME
-    path.write_text(render_dag(records), encoding="utf-8")
-    commit_vault_changes(config.vault, "Update plan DAG")
-    return {"path": str(path)}
-
-
-def migrate_plan_cards(source: Path, cwd: Path) -> JsonObject:
-    config = load_project_config(cwd)
-    cards_config, models = load_card_system()
-    paths = migrate_plans(source, project_plans_root(config, cards_config), cards_config, models)
-    commit_vault_changes(config.vault, f"Migrate {len(paths)} plan cards")
-    return {"migrated": json_list([str(path) for path in paths])}

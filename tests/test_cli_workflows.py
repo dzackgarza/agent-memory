@@ -17,11 +17,13 @@ from pathlib import Path
 import pytest
 import yaml
 
+from agent_memory import operations
 from agent_memory.cli import app as agent_memory_app
 from agent_memory.cli import main as cli_main
 from agent_memory.models import MemoryType
 from agent_memory.operations import (
     OKF_VERSION,
+    SYNC_CONFLICT_PREFIX,
     DependencyCheck,
     DependencyError,
     ProjectNotInitializedError,
@@ -31,6 +33,14 @@ from agent_memory.operations import (
     update_memory,
 )
 from agent_memory.operations import load_project_config as operations_load_project_config
+
+
+@pytest.fixture
+def isolated_sync_state_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    state_file = tmp_path / "agent-memory-sync-state.json"
+    monkeypatch.setattr(operations, "sync_state_file", lambda: state_file)
+    return state_file
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -119,6 +129,9 @@ def run_agent_memory_process(cwd: Path, *args: str) -> subprocess.CompletedProce
         with redirect_stdout(stdout), redirect_stderr(stderr):
             basic_doctor(cwd)
             returncode = agent_memory_app(list(args), exit_on_error=False, result_action="return_int_as_exit_code_else_zero")
+    except Exception as exc:
+        returncode = 1
+        stderr.write(f"{type(exc).__name__}: {exc}\n")
     finally:
         os.chdir(original_cwd)
         sys.argv = original_argv
@@ -159,6 +172,191 @@ def agent_memory_env() -> dict[str, str]:
     env = os.environ.copy()
     env["PATH"] = f"{ZK_BIN_DIR}:{env['PATH']}"
     return env
+
+
+def agent_memory_env_with_fake_gh(tmp_path: Path) -> dict[str, str]:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    gh_log = tmp_path / "gh.log"
+    fake_gh = fake_bin / "gh"
+    fake_gh.write_text(
+        f"""#!/usr/bin/env sh
+log_file={gh_log}
+if [ \"$1\" = \"--version\" ]; then
+  echo \"gh version 2.40.0\"
+  exit 0
+fi
+if [ \"$1\" = \"pr\" ] && [ \"$2\" = \"create\" ]; then
+  printf '%s\\n' \"$@\" > \"$log_file\"
+  echo \"https://github.com/example/repo/pulls/123\"
+  exit 0
+fi
+if [ \"$1\" = \"auth\" ] && [ \"$2\" = \"status\" ]; then
+  echo \"auth status (fake)\"
+  exit 0
+fi
+exit 1
+""",
+        encoding="utf-8",
+    )
+    fake_gh.chmod(0o755)
+    env = agent_memory_env()
+    env["PATH"] = f"{fake_bin}:{env['PATH']}"
+    return env
+
+
+def agent_memory_env_with_failing_gh_pr(tmp_path: Path) -> dict[str, str]:
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_gh = fake_bin / "gh"
+    fake_gh.write_text(
+        """#!/usr/bin/env sh
+if [ "$1" = "--version" ]; then
+  echo "gh version 2.40.0"
+  exit 0
+fi
+if [ "$1" = "auth" ] && [ "$2" = "status" ]; then
+  echo "auth status (fake)"
+  exit 0
+fi
+if [ "$1" = "pr" ] && [ "$2" = "create" ]; then
+  echo "gh pr create failed intentionally" >&2
+  exit 17
+fi
+exit 1
+""",
+        encoding="utf-8",
+    )
+    fake_gh.chmod(0o755)
+    env = agent_memory_env()
+    env["PATH"] = f"{fake_bin}:{env['PATH']}"
+    return env
+
+
+def git_hash(ref: str, repo: Path) -> str:
+    result = subprocess.run(["git", "-C", str(repo), "rev-parse", ref], check=True, text=True, capture_output=True)
+    return result.stdout.strip()
+
+
+def git_remote_url(vault: Path, remote: str = "origin") -> str:
+    return subprocess.run(
+        ["git", "-C", str(vault), "remote", "get-url", remote],
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stdout.strip()
+
+
+def create_bare_remote(remote_path: Path) -> None:
+    subprocess.run(["git", "init", "--bare", str(remote_path)], check=True, text=True, capture_output=True)
+
+
+def set_git_identity(workspace: Path, *, name: str = "agent-memory", email: str = "agent-memory@example.com") -> None:
+    subprocess.run(
+        ["git", "-C", str(workspace), "config", "user.name", name],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(workspace), "config", "user.email", email],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(workspace), "config", "core.hooksPath", ""],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+
+
+def set_vault_remote(vault: Path, remote: str | Path) -> None:
+    subprocess.run(
+        ["git", "-C", str(vault), "remote", "set-url", "origin", str(remote)],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+
+
+def push_vault_to_remote(vault: Path) -> None:
+    subprocess.run(["git", "-C", str(vault), "push", "origin", "main"], check=True, text=True, capture_output=True)
+
+
+def prepare_conflicting_sync_vault(tmp_path: Path) -> tuple[CliWorkspace, Path]:
+    workspace = initialized_workspace(tmp_path)
+    remote = tmp_path / "remote.git"
+    create_bare_remote(remote)
+    set_vault_remote(workspace.vault, remote)
+    push_vault_to_remote(workspace.vault)
+
+    remote_actor = tmp_path / "remote-actor"
+    subprocess.run(
+        ["git", "clone", "-b", "main", str(remote), str(remote_actor)],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    set_git_identity(remote_actor)
+    remote_index = remote_actor / "index.md"
+    remote_index.write_text(
+        remote_index.read_text(encoding="utf-8").replace(
+            "# Agent Memory Vault\n",
+            "# Agent Memory Vault\nRemote title\n",
+        ),
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(remote_actor), "add", "index.md"], check=True, text=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(remote_actor), "commit", "-m", "Remote conflicting edit"],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(remote_actor), "push", "origin", "main"],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+
+    local_index = workspace.vault / "index.md"
+    local_index.write_text(
+        local_index.read_text(encoding="utf-8").replace(
+            "# Agent Memory Vault\n",
+            "# Agent Memory Vault\nLocal title\n",
+        ),
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(workspace.vault), "add", "index.md"], check=True, text=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(workspace.vault), "commit", "-m", "Local conflicting edit"],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    return workspace, remote
+
+
+def git_remote_head(remote: Path, branch: str = "main") -> str:
+    ref = (
+        subprocess.run(
+            ["git", "ls-remote", str(remote), f"refs/heads/{branch}"],
+            check=True,
+            text=True,
+            capture_output=True,
+        )
+        .stdout.strip()
+        .split()[0]
+    )
+    return ref
+
+
+def sync_state_for(vault: Path) -> JsonObject:
+    raw_state = operations.load_sync_state()
+    return raw_state.get(str(vault.resolve()), {})
 
 
 def inspect_tree_keys(node: JsonObject) -> set[str]:
@@ -291,10 +489,6 @@ def initialized_workspace_with_agents(tmp_path: Path, agents_text: str) -> CliWo
     return initialized_project_workspace(tmp_path, git_repo)
 
 
-def project_agent_state_path(workspace: CliWorkspace) -> Path:
-    return workspace.vault / "projects" / workspace.project_id
-
-
 def add_cli_memory(
     workspace: CliWorkspace,
     *,
@@ -413,6 +607,29 @@ def test_maintain_init_global_creates_iwe_backed_layout(tmp_path: Path) -> None:
     assert "* [Advice](advice/index.md) - Global advice memories." in global_index
     assert "* [Context](context/index.md) - Global context memories." in global_index
     assert "* [References](references/index.md) - Global reference memories." in global_index
+
+    second_result = run_agent_memory(tmp_path, "maintain", "init-global", "--vault", str(vault))
+    second_payload = parse_json_stdout(second_result)
+
+    assert Path(str(second_payload["vault"])) == vault
+    assert git_commit_subjects(vault) == ["Initialize agent-memory vault"]
+    assert git_status_lines(vault) == set()
+
+
+def test_maintain_init_global_fails_with_conflicting_remote(tmp_path: Path) -> None:
+    vault = tmp_path / "vault"
+    subprocess.run(["git", "-C", str(vault), "init"], check=True, text=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(vault), "remote", "add", "origin", "https://example.com/other-agent-memory-vault.git"],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+
+    result = run_agent_memory_process(tmp_path, "maintain", "init-global", "--vault", str(vault))
+
+    assert result.returncode != 0
+    assert "conflicting vault remote" in result.stderr
 
 
 def test_module_entrypoint_initializes_iwe_backed_vault(tmp_path: Path) -> None:
@@ -598,13 +815,6 @@ def test_project_memory_crud_and_search_cross_real_scopes(tmp_path: Path) -> Non
     )
     assert updated["key"] == project_note["key"]
     assert "durable next step" in run_agent_memory(workspace.repo, "retrieve", str(project_note["key"])).stdout
-
-    basename_miss = run_agent_memory_subprocess(workspace.repo, "retrieve", "project-alpha")
-    assert basename_miss.returncode != 0
-    assert "retrieve expects a full vault-relative key" in basename_miss.stderr
-    assert "projects/<project-id>/decisions/parser-choice" in basename_miss.stderr
-    assert "projects/<project-id>/plans/features/FEATURE-ID/FEATURE-ID" in basename_miss.stderr
-    assert "agent-memory search --scope both" in basename_miss.stderr
 
     deleted = parse_json_stdout(run_agent_memory(workspace.repo, "delete", str(global_note["key"])))
     assert deleted["deleted"] == global_key
@@ -828,6 +1038,67 @@ def test_search_metadata_filters_real_frontmatter(tmp_path: Path) -> None:
     assert result_keys(global_results) == {global_key}
 
 
+def test_search_metadata_reports_malformed_frontmatter_note(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    vault = tmp_path / "vault"
+    repo.mkdir()
+    (vault / "global" / "advice").mkdir(parents=True)
+    subprocess.run(["git", "init"], cwd=repo, check=True, text=True, capture_output=True)
+    (repo / ".agent-memory.toml").write_text(
+        "\n".join(
+            [
+                f'vault = "{vault}"',
+                'project_id = "github.com__example__repo"',
+                'project_root_strategy = "git-root"',
+                'global_scopes = ["global"]',
+                "search_max_results = 50",
+                "search_max_tokens = 8000",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+    bad_note = vault / "global" / "advice" / "manual-bad-frontmatter.md"
+    bad_note.write_text(
+        "\n".join(
+            [
+                "---",
+                "type: advice",
+                "title: Manual Bad Frontmatter",
+                "description: Manual vault edit with malformed tags.",
+                "tags: global",
+                "timestamp: 2026-06-29T00:00:00Z",
+                "scope: global",
+                "source: agent",
+                "confidence: high",
+                "promotable: false",
+                "---",
+                "# Manual Bad Frontmatter",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    result = run_agent_memory_subprocess(repo, "search", "metadata", "--scope", "global")
+
+    assert result.returncode == 1
+    assert str(bad_note) in result.stderr
+    assert "frontmatter field tags must be a string list" in result.stderr
+    assert "Fix the note frontmatter immediately" in result.stderr
+    assert "agent-memory inspect schema --format json" in result.stderr
+    assert "https://github.com/dzackgarza/agent-memory/issues" in result.stderr
+
+
+def test_inspect_schema_reports_frontmatter_field_types(tmp_path: Path) -> None:
+    result = run_agent_memory_subprocess(tmp_path, "inspect", "schema", "--format", "json")
+
+    assert result.returncode == 0
+    schema = json_object(json.loads(result.stdout))
+    metadata_schema = json_object(schema["metadata_schema"])
+    assert metadata_schema["tags"] == {"required": True, "type": "string list"}
+
+
 def test_maintain_squash_returns_project_index_scope_with_iwe(tmp_path: Path) -> None:
     workspace = initialized_workspace(tmp_path)
     add_cli_memory(
@@ -928,36 +1199,6 @@ def test_init_project_appends_agents_memory_pointer_to_unmarked_agents(
     assert agents_pointer.count("<!-- agent-memory:end -->") == 1
     assert f"This repository uses the central agent memory vault at `{workspace.vault}`." in agents_pointer
     assert f"Project memory key: `projects/{workspace.project_id}/index`." in agents_pointer
-
-
-def test_init_project_symlinks_agent_state_directories_to_vault_project(tmp_path: Path) -> None:
-    workspace = initialized_workspace(tmp_path)
-    vault_path = project_agent_state_path(workspace)
-
-    for name in (".agents", ".hermes"):
-        repo_path = workspace.repo / name
-        assert vault_path.is_dir()
-        assert repo_path.is_symlink()
-        assert repo_path.resolve() == vault_path.resolve()
-
-
-def test_init_project_migrates_existing_agent_state_into_vault_project(tmp_path: Path) -> None:
-    git_repo = initialized_git_repo(tmp_path)
-    local_agents = git_repo.path / ".agents"
-    local_agents.mkdir()
-    (local_agents / "justfile").write_text("_private:\n    true\n", encoding="utf-8")
-    local_hermes_plans = git_repo.path / ".hermes" / "plans"
-    local_hermes_plans.mkdir(parents=True)
-    (local_hermes_plans / "existing-plan.md").write_text("# Existing Plan\n", encoding="utf-8")
-
-    workspace = initialized_project_workspace(tmp_path, git_repo)
-
-    assert (project_agent_state_path(workspace) / "justfile").read_text(encoding="utf-8") == "_private:\n    true\n"
-    assert (project_agent_state_path(workspace) / "plans" / "existing-plan.md").read_text(encoding="utf-8") == "# Existing Plan\n"
-    assert (workspace.repo / ".agents").is_symlink()
-    assert (workspace.repo / ".hermes").is_symlink()
-    assert (workspace.repo / ".agents").resolve() == project_agent_state_path(workspace).resolve()
-    assert (workspace.repo / ".hermes").resolve() == project_agent_state_path(workspace).resolve()
 
 
 def test_maintain_move_memory_to_global_leaves_project_pointer(
@@ -1147,26 +1388,29 @@ def test_doctor_reports_declared_project_contract(tmp_path: Path) -> None:
     assert doctor["vault"] == str(workspace.vault)
     assert doctor["project_id"] == workspace.project_id
     assert doctor["project_root"] == str(workspace.repo)
-    assert doctor["agent_state"] == [
-        {
-            "name": ".agents",
-            "repo_path": str(workspace.repo / ".agents"),
-            "vault_path": str(project_agent_state_path(workspace)),
-        },
-        {
-            "name": ".hermes",
-            "repo_path": str(workspace.repo / ".hermes"),
-            "vault_path": str(project_agent_state_path(workspace)),
-        },
-    ]
-    assert doctor["tools"] == ["git", "rg", "npx", "@probelabs/probe", "zk"]
+    assert doctor["tools"] == ["git", "iwe", "rg", "npx", "@probelabs/probe", "zk"]
     assert doctor["dependencies"] == [
         {"name": "git", "command": ["git", "--version"], "status": "ok"},
+        {"name": "iwe", "command": ["iwe", "--version"], "status": "ok"},
         {"name": "rg", "command": ["rg", "--version"], "status": "ok"},
         {"name": "npx", "command": ["npx", "--version"], "status": "ok"},
         {"name": "@probelabs/probe", "command": ["npx", "-y", "@probelabs/probe@latest", "--version"], "status": "ok"},
         {"name": "zk", "command": ["zk", "--version"], "status": "ok"},
     ]
+
+
+def test_doctor_reports_sync_state_for_configured_vault(tmp_path: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    doctor = parse_json_stdout(run_agent_memory(workspace.repo, "doctor"))
+
+    assert doctor["sync"]["vault"] == str(workspace.vault)
+    assert doctor["sync"]["origin"] == "https://github.com/dzackgarza/agent-memory-vault"
+    assert doctor["sync"]["branch"] == "main"
+    assert doctor["sync"]["clean"] is True
+    assert doctor["sync"]["last_status"] is None
+    assert doctor["sync"]["installed"] is False
+    assert doctor["sync"]["enabled"] is False
+    assert doctor["sync"]["active"] is False
 
 
 def test_cli_main_runs_doctor_gate_then_dispatches_and_exits_zero(tmp_path: Path) -> None:
@@ -1546,89 +1790,394 @@ def test_merge_probe_payloads_rejects_null_skipped_files() -> None:
         merge_probe_payloads([payload_null_skips], max_results=5, max_tokens=500)
 
 
-def test_plan_cli_lifecycle_and_unified_search(tmp_path: Path) -> None:
+def test_status_reports_initialized_vault_sync_state_when_idle(tmp_path: Path) -> None:
     workspace = initialized_workspace(tmp_path)
-    run_agent_memory(
-        workspace.repo,
-        "plan",
-        "add",
-        "--type",
-        "feature",
-        "--id",
-        "FEATURE-DEMO",
-        "--set",
-        "title=Demo",
-        "--set",
-        "status=in-progress",
-        "--set",
-        "description=plan-card-signal-9c1f",
-        "--set",
-        "plans=[[PLAN-DEMO]]",
-    )
-    # The plan is in-progress (a started child for the in-progress feature) and tags equal
-    # its sole ancestor, so the tree is valid under every validation rule.
-    run_agent_memory(
-        workspace.repo,
-        "plan",
-        "add",
-        "--type",
-        "plan",
-        "--id",
-        "PLAN-DEMO",
-        "--parent",
-        "FEATURE-DEMO",
-        "--set",
-        "title=Plan",
-        "--set",
-        "status=in-progress",
-        "--set",
-        "description=demo plan",
-        "--set",
-        "parents=[[FEATURE-DEMO]]",
-        "--set",
-        "successCriteria=ships",
-        "--set",
-        "tags=FEATURE-DEMO",
-    )
-    plan_path = workspace.vault / "projects" / workspace.project_id / "plans" / "features" / "FEATURE-DEMO" / "plans" / "PLAN-DEMO" / "PLAN-DEMO.md"
-    assert plan_path.is_file()
 
-    clean = parse_json_stdout(run_agent_memory(workspace.repo, "plan", "validate"))
-    assert json_array(clean["problems"]) == []
+    status = parse_json_stdout(run_agent_memory(workspace.repo, "status"))
 
-    dag = parse_json_stdout(run_agent_memory(workspace.repo, "plan", "dag"))
-    dag_text = Path(json_string(dag["path"])).read_text(encoding="utf-8")
-    assert dag_text.count("```mermaid") == 2
+    assert status["project_root"] == str(workspace.repo)
+    assert status["vault_initialized"] is True
+    assert status["vault"] == str(workspace.vault)
+    assert status["sync"]["vault"] == str(workspace.vault)
+    assert status["sync"]["origin"] == "https://github.com/dzackgarza/agent-memory-vault"
+    assert status["sync"]["branch"] == "main"
+    assert status["sync"]["installed"] is False
+    assert status["sync"]["enabled"] is False
+    assert status["sync"]["active"] is False
+    assert status["sync"]["clean"] is True
+    assert status["sync"]["interval"] == "5m"
+    assert status["sync"]["last_error"] is None
 
-    feature_key = f"projects/{workspace.project_id}/plans/features/FEATURE-DEMO/FEATURE-DEMO"
-    search = parse_json_stdout(run_agent_memory(workspace.repo, "search", "--scope", "project", "plan-card-signal-9c1f"))
-    assert feature_key in result_keys(search)
-    feature_text = run_agent_memory(workspace.repo, "retrieve", feature_key).stdout
-    assert f"#projects/{workspace.project_id}/plans/features/FEATURE-DEMO/FEATURE-DEMO" in feature_text
-    assert "# FEATURE-DEMO" in feature_text
 
-    # migrate an in-repo card tree (carrying trackerStatus) into the vault
-    source = tmp_path / "incoming" / "plans" / "features" / "FEATURE-MIG"
-    source.mkdir(parents=True)
-    (source / "FEATURE-MIG.md").write_text(
-        "---\n"
-        + yaml.safe_dump(
-            {"id": "FEATURE-MIG", "trackerStatus": {"type": "feature"}, "title": "Migrated", "status": "in-progress", "description": "migrated"},
-            sort_keys=False,
-        )
-        + "---\n# Migrated\n",
+def test_status_reports_dirty_vault_worktree(tmp_path: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+
+    vault_index = workspace.vault / "index.md"
+    vault_index.write_text(vault_index.read_text(encoding="utf-8") + "\nDirty status marker.\n", encoding="utf-8")
+
+    status = parse_json_stdout(run_agent_memory(workspace.repo, "status"))
+
+    assert status["sync"]["clean"] is False
+    assert status["sync"]["vault"] == str(workspace.vault)
+
+
+def test_status_reports_uninitialized_workspace_without_vault(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    init_git_repo(repo)
+
+    status = parse_json_stdout(run_agent_memory(repo, "status"))
+
+    assert status["project_root"] == str(repo)
+    assert status["vault_initialized"] is False
+    assert status["vault"] is None
+    assert status["sync"]["vault"] is None
+    assert status["sync"]["origin"] is None
+    assert status["sync"]["branch"] is None
+
+
+def test_sync_run_records_success_after_committing_dirty_state(tmp_path: Path, isolated_sync_state_file: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    remote = tmp_path / "remote.git"
+    create_bare_remote(remote)
+    set_vault_remote(workspace.vault, remote)
+    push_vault_to_remote(workspace.vault)
+
+    remote_before = git_remote_head(remote)
+
+    (workspace.vault / "global" / "advice" / "index.md").write_text(
+        (workspace.vault / "global" / "advice" / "index.md").read_text(encoding="utf-8") + "\nLocal delta for sync run.\n",
         encoding="utf-8",
     )
-    run_agent_memory(workspace.repo, "plan", "migrate", "--from", str(tmp_path / "incoming" / "plans"))
-    migrated_path = workspace.vault / "projects" / workspace.project_id / "plans" / "features" / "FEATURE-MIG" / "FEATURE-MIG.md"
-    assert migrated_path.is_file()
-    assert "trackerStatus" not in migrated_path.read_text(encoding="utf-8")
-    assert json_array(parse_json_stdout(run_agent_memory(workspace.repo, "plan", "validate"))["problems"]) == []
+    subprocess.run(["git", "-C", str(workspace.vault), "add", "global/advice/index.md"], check=True, text=True, capture_output=True)
+    run_result = parse_json_stdout(run_agent_memory(workspace.repo, "sync", "run", "--vault", str(workspace.vault)))
 
-    run_agent_memory(workspace.repo, "plan", "delete", "FEATURE-MIG")
-    assert not migrated_path.exists()
+    assert run_result["status"] == "success"
+    assert run_result["branch"] == "main"
+    assert run_result["remote"] == str(remote)
+    assert run_result["had_commit"] is True
+    remote_after = git_remote_head(remote)
+    assert remote_after != remote_before
 
-    run_agent_memory(workspace.repo, "plan", "update", "PLAN-DEMO", "--set", "dependsOn=[[TASK-GHOST]]")
-    flagged = parse_json_stdout(run_agent_memory(workspace.repo, "plan", "validate"))
-    problems = [json_object(item) for item in json_array(flagged["problems"])]
-    assert any(json_string(problem["kind"]) == "reference" for problem in problems)
+    status = parse_json_stdout(run_agent_memory(workspace.repo, "status"))
+    assert status["sync"]["last_status"] == "success"
+    assert status["sync"]["last_attempt_at"] is not None
+    assert status["sync"]["last_success_at"] is not None
+    assert status["sync"]["origin"] == str(remote)
+    assert status["sync"]["clean"] is True
+
+
+def test_sync_run_with_remote_ahead_rebase_and_push_non_conflicting_changes(tmp_path: Path, isolated_sync_state_file: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    remote = tmp_path / "remote.git"
+    create_bare_remote(remote)
+    set_vault_remote(workspace.vault, remote)
+    push_vault_to_remote(workspace.vault)
+
+    remote_actor = tmp_path / "remote-actor"
+    subprocess.run(
+        [
+            "git",
+            "clone",
+            "-b",
+            "main",
+            str(remote),
+            str(remote_actor),
+        ],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    set_git_identity(remote_actor)
+    remote_index = remote_actor / "global" / "advice" / "index.md"
+    remote_index.write_text(
+        remote_index.read_text(encoding="utf-8") + "\nRemote-only index line.\n",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(remote_actor), "add", "global/advice/index.md"], check=True, text=True, capture_output=True)
+    subprocess.run(
+        ["git", "-C", str(remote_actor), "commit", "-m", "Append remote index line"],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    subprocess.run(
+        ["git", "-C", str(remote_actor), "push", "origin", "main"],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+
+    local_memory = workspace.vault / "projects" / workspace.project_id / "trap" / "sync-rebase.md"
+    local_memory.parent.mkdir(parents=True)
+    local_memory.write_text(
+        "---\ntype: trap\n---\nLocal rebase line.\n",
+        encoding="utf-8",
+    )
+    subprocess.run(
+        ["git", "-C", str(workspace.vault), "add", str(local_memory.relative_to(workspace.vault))],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    subprocess.run(["git", "-C", str(workspace.vault), "checkout", "main"], check=True, text=True, capture_output=True)
+    before_remote = git_remote_head(remote)
+
+    run_result = parse_json_stdout(run_agent_memory(workspace.repo, "sync", "run", "--vault", str(workspace.vault)))
+    assert run_result["status"] == "success"
+    assert run_result["branch"] == "main"
+    assert run_result["remote"] == str(remote)
+
+    after_remote = git_remote_head(remote)
+    assert after_remote != before_remote
+    assert run_result["had_commit"] is True
+
+    log = subprocess.run(
+        ["git", "-C", str(remote), "log", "--format=%s", "--max-count=3"],
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stdout.splitlines()
+    assert "Append remote index line" in log
+    assert "Sync local vault changes" in log
+
+
+def test_sync_run_conflict_creates_conflict_branch_and_pr_fallback(tmp_path: Path, isolated_sync_state_file: Path) -> None:
+    workspace, remote = prepare_conflicting_sync_vault(tmp_path)
+
+    fake_env = agent_memory_env_with_fake_gh(tmp_path)
+    original_path = os.environ["PATH"]
+    os.environ["PATH"] = fake_env["PATH"]
+    try:
+        run_result = run_agent_memory_process(
+            workspace.repo,
+            "sync",
+            "run",
+            "--vault",
+            str(workspace.vault),
+        )
+        status = parse_json_stdout(run_agent_memory(workspace.repo, "status"))
+        second_run = run_agent_memory_process(
+            workspace.repo,
+            "sync",
+            "run",
+            "--vault",
+            str(workspace.vault),
+        )
+    finally:
+        os.environ["PATH"] = original_path
+
+    assert run_result.returncode != 0
+    assert status["sync"]["last_status"] == "conflict"
+    conflict_branch = status["sync"]["conflict_branch"]
+    assert conflict_branch is not None
+    assert isinstance(conflict_branch, str) and conflict_branch.startswith(SYNC_CONFLICT_PREFIX)
+    assert status["sync"]["conflict_pr"] == "https://github.com/example/repo/pulls/123"
+    assert status["sync"]["clean"] is True
+    assert status["sync"]["gh_auth"] == "auth status (fake)"
+    assert (workspace.vault / ".git" / "MERGE_HEAD").is_file() is False
+
+    branch = subprocess.run(
+        ["git", "-C", str(workspace.vault), "rev-parse", "--abbrev-ref", "HEAD"],
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stdout.strip()
+    assert branch == conflict_branch
+    assert branch.startswith(SYNC_CONFLICT_PREFIX)
+
+    remote_conflict = subprocess.run(
+        ["git", "ls-remote", str(remote), f"refs/heads/{conflict_branch}"],
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stdout.strip()
+    assert remote_conflict
+    assert second_run.returncode != 0
+    assert "active sync-conflict branch" in second_run.stderr
+
+
+def test_sync_run_records_pr_creation_failure_after_conflict_branch_push(
+    tmp_path: Path,
+    isolated_sync_state_file: Path,
+) -> None:
+    workspace, remote = prepare_conflicting_sync_vault(tmp_path)
+    fake_env = agent_memory_env_with_failing_gh_pr(tmp_path)
+    original_path = os.environ["PATH"]
+    os.environ["PATH"] = fake_env["PATH"]
+    try:
+        run_result = run_agent_memory_process(
+            workspace.repo,
+            "sync",
+            "run",
+            "--vault",
+            str(workspace.vault),
+        )
+        status = parse_json_stdout(run_agent_memory(workspace.repo, "status"))
+    finally:
+        os.environ["PATH"] = original_path
+
+    assert run_result.returncode != 0
+    assert status["sync"]["last_status"] == "conflict_pr_failed"
+    conflict_branch = status["sync"]["conflict_branch"]
+    assert conflict_branch is not None
+    assert isinstance(conflict_branch, str) and conflict_branch.startswith(SYNC_CONFLICT_PREFIX)
+    assert status["sync"]["conflict_pr"] is None
+    assert status["sync"]["last_error"]["stage"] == "gh_pr_create"
+    assert status["sync"]["last_error"]["returncode"] == 17
+    assert "gh pr create failed intentionally" in status["sync"]["last_error"]["stderr"]
+    assert (workspace.vault / ".git" / "MERGE_HEAD").is_file() is False
+    remote_conflict = subprocess.run(
+        ["git", "ls-remote", str(remote), f"refs/heads/{conflict_branch}"],
+        check=True,
+        text=True,
+        capture_output=True,
+    ).stdout.strip()
+    assert remote_conflict
+
+
+def test_sync_run_records_conflict_branch_push_failure(
+    tmp_path: Path,
+    isolated_sync_state_file: Path,
+) -> None:
+    workspace, remote = prepare_conflicting_sync_vault(tmp_path)
+    pre_receive = remote / "hooks" / "pre-receive"
+    pre_receive.write_text(
+        """#!/usr/bin/env sh
+while read oldrev newrev refname; do
+  case "$refname" in
+    refs/heads/sync-conflict-*)
+      echo "sync-conflict branches rejected intentionally" >&2
+      exit 1
+      ;;
+  esac
+done
+exit 0
+""",
+        encoding="utf-8",
+    )
+    pre_receive.chmod(0o755)
+    fake_env = agent_memory_env_with_fake_gh(tmp_path)
+    original_path = os.environ["PATH"]
+    os.environ["PATH"] = fake_env["PATH"]
+    try:
+        run_result = run_agent_memory_process(
+            workspace.repo,
+            "sync",
+            "run",
+            "--vault",
+            str(workspace.vault),
+        )
+        status = parse_json_stdout(run_agent_memory(workspace.repo, "status"))
+    finally:
+        os.environ["PATH"] = original_path
+
+    assert run_result.returncode != 0
+    assert status["sync"]["last_status"] == "conflict_push_failed"
+    conflict_branch = status["sync"]["conflict_branch"]
+    assert conflict_branch is not None
+    assert isinstance(conflict_branch, str) and conflict_branch.startswith(SYNC_CONFLICT_PREFIX)
+    assert status["sync"]["conflict_pr"] is None
+    assert status["sync"]["last_error"]["stage"] == "conflict_branch_push"
+    assert status["sync"]["last_error"]["returncode"] != 0
+    assert "sync-conflict branches rejected intentionally" in status["sync"]["last_error"]["stderr"]
+    assert (workspace.vault / ".git" / "MERGE_HEAD").is_file() is False
+
+
+def test_status_reports_systemd_probe_failures(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    fake_systemctl = fake_bin / "systemctl"
+    fake_systemctl.write_text(
+        """#!/usr/bin/env sh
+if [ "$1" = "--version" ]; then
+  echo systemd 255
+  exit 0
+fi
+echo "systemd user session unavailable" >&2
+exit 42
+""",
+        encoding="utf-8",
+    )
+    fake_systemctl.chmod(0o755)
+    original_path = os.environ["PATH"]
+    os.environ["PATH"] = f"{fake_bin}:{original_path}"
+    fake_home_systemd = tmp_path / ".config" / "systemd" / "user"
+    fake_home_systemd.mkdir(parents=True)
+    (fake_home_systemd / "agent-memory-sync.service").write_text("[Service]\nType=oneshot\n", encoding="utf-8")
+    (fake_home_systemd / "agent-memory-sync-timer.timer").write_text("[Timer]\nOnUnitActiveSec=5m\n", encoding="utf-8")
+    try:
+        monkeypatch.setattr(operations, "SYSTEMD_USER_DIR", fake_home_systemd)
+        status = parse_json_stdout(run_agent_memory(workspace.repo, "status"))
+    finally:
+        os.environ["PATH"] = original_path
+
+    assert status["sync"]["enabled"] is None
+    assert status["sync"]["active"] is None
+    assert status["sync"]["systemd"]["enabled"]["ok"] is False
+    assert status["sync"]["systemd"]["active"]["ok"] is False
+    assert status["sync"]["systemd"]["enabled"]["error"]["returncode"] == 42
+    assert status["sync"]["systemd"]["active"]["error"]["returncode"] == 42
+    assert "systemd user session unavailable" in status["sync"]["systemd"]["enabled"]["error"]["stderr"]
+
+
+def test_sync_install_enable_disable_remove_manage_systemd_artifacts(
+    tmp_path: Path,
+    isolated_sync_state_file: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace = initialized_workspace(tmp_path)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    systemctl_log = tmp_path / "systemctl.log"
+    fake_systemctl = fake_bin / "systemctl"
+    fake_systemctl.write_text(
+        f"""#!/usr/bin/env sh
+log_file={systemctl_log}
+printf '%s\\n' \"$*\" >> \"$log_file\"
+if [ \"$1\" = \"--version\" ]; then
+  echo systemd 255
+fi
+exit 0
+""",
+        encoding="utf-8",
+    )
+    fake_systemctl.chmod(0o755)
+    original_path = os.environ["PATH"]
+    os.environ["PATH"] = f"{fake_bin}:{original_path}"
+    fake_home_systemd = tmp_path / ".config" / "systemd" / "user"
+    relative_vault = os.path.relpath(workspace.vault, workspace.repo)
+    try:
+        monkeypatch.setattr(operations, "SYSTEMD_USER_DIR", fake_home_systemd)
+        installed = parse_json_stdout(run_agent_memory(workspace.repo, "sync", "install", "--vault", relative_vault, "--interval", "7m"))
+        unit_path = Path(installed["unit"])
+        timer_path = Path(installed["timer"])
+        resolved_vault = str(workspace.vault.resolve())
+        assert installed["vault"] == resolved_vault
+        assert unit_path.exists()
+        assert timer_path.exists()
+        unit_body = unit_path.read_text(encoding="utf-8")
+        timer_body = timer_path.read_text(encoding="utf-8")
+        command = operations.executable_path()
+        assert f"ExecStart={command} sync run --vault {resolved_vault}" in unit_body
+        assert "Description=agent-memory vault auto-sync service" in unit_body
+        assert "OnBootSec=2min" in timer_body
+        assert "OnUnitActiveSec=7m" in timer_body
+
+        enabled = parse_json_stdout(run_agent_memory(workspace.repo, "sync", "enable"))
+        assert enabled["enabled"] is True
+        disabled = parse_json_stdout(run_agent_memory(workspace.repo, "sync", "disable"))
+        assert disabled["enabled"] is False
+        removed = parse_json_stdout(run_agent_memory(workspace.repo, "sync", "remove"))
+        assert removed["installed"] is False
+        assert not unit_path.exists()
+        assert not timer_path.exists()
+        assert "enable --now agent-memory-sync-timer.timer" in systemctl_log.read_text(encoding="utf-8")
+        assert "disable --now agent-memory-sync-timer.timer" in systemctl_log.read_text(encoding="utf-8")
+        assert "daemon-reload" in systemctl_log.read_text(encoding="utf-8")
+    finally:
+        os.environ["PATH"] = original_path

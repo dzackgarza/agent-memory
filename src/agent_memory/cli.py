@@ -24,10 +24,8 @@ from agent_memory.operations import (
     INSPECT_COMMAND_NAMES,
     JsonValue,
     add_memory,
-    add_plan_card,
     basic_doctor,
     delete_memory,
-    delete_plan_card,
     init_global_vault,
     init_project,
     inspect_export,
@@ -39,8 +37,8 @@ from agent_memory.operations import (
     inspect_schema,
     inspect_stats,
     inspect_tree,
+    load_project_config,
     merge_memory,
-    migrate_plan_cards,
     move_memory,
     retrieve_memory,
     search_content_exact,
@@ -51,13 +49,19 @@ from agent_memory.operations import (
     search_metadata,
     split_memory,
     squash_memory,
+    starter_config,
+    sync_disable,
+    sync_enable,
+    sync_install,
+    sync_remove,
+    sync_run,
     update_memory,
-    update_plan_card,
-    validate_plan_cards,
-    write_plan_dag,
 )
 from agent_memory.operations import (
     doctor as run_doctor,
+)
+from agent_memory.operations import (
+    status as run_status,
 )
 
 app = App(
@@ -66,14 +70,14 @@ app = App(
         "Memory database CLI for global and project Markdown vaults. "
         "Use `agent-memory maintain init-global --vault <path>` once, "
         "`agent-memory init project --vault <path>` per repository, then `add`, `search`, "
-        "`inspect`, `retrieve`, `update`, `delete`, and `plan` during normal agent work."
+        "`inspect`, `retrieve`, `update`, and `delete` during normal agent work."
     ),
 )
 init_app = app.command(App(name="init", help="Initialize project memory bindings."))
 search_app = app.command(App(name="search", help="Query memories by keys, content, or metadata."))
 inspect_app = app.command(App(name="inspect", help="Read-only vault navigation and analysis commands."))
 maintain_app = app.command(App(name="maintain", help="Vault setup and maintenance workflows."))
-plan_app = app.command(App(name="plan", help="Create, migrate, validate, and visualize vault-backed project plan cards."))
+sync_app = app.command(App(name="sync", help="Manage vault auto-sync lifecycle and execution."))
 
 
 def maintain_init_global(
@@ -304,9 +308,9 @@ def inspect_export_command(
 
 
 def retrieve_command(
-    key: Annotated[str, Parameter(help="Full vault-relative key to retrieve (memory or plan card).")],
+    key: Annotated[str, Parameter(help="Memory key to retrieve.")],
 ) -> None:
-    """Retrieve one vault note by full key."""
+    """Retrieve one memory with graph context."""
     print(retrieve_memory(key=key, cwd=Path.cwd()), end="")
 
 
@@ -351,47 +355,45 @@ def doctor_command() -> None:
     emit(run_doctor(cwd=Path.cwd()))
 
 
-def plan_add_command(
-    type_name: Annotated[str, Parameter(name="type", help="Card type, e.g. feature, plan, phase, task.")],
-    card_id: Annotated[str, Parameter(name="id", help="Card id, must start with the type's prefix (e.g. TASK-...).")],
+def status_command() -> None:
+    """Render current sync state and dependency reporting."""
+    emit(run_status(cwd=Path.cwd()))
+
+
+def sync_install_command(
     *,
-    parent: Annotated[str | None, Parameter(help="Parent card id for non-root cards.")] = None,
-    set_: Annotated[list[str] | None, Parameter(name="set", help="Field assignment key=value; repeat for list fields.")] = None,
-    body: Annotated[str | None, Parameter(help="Markdown body for the card.")] = None,
+    vault: Annotated[Path, Parameter(help="Path to the global memory vault to auto-sync.")],
+    interval: Annotated[
+        str,
+        Parameter(help="Systemd timer interval, for example 5m, 10m, 1h."),
+    ] = starter_config().default_sync_interval,
 ) -> None:
-    """Add a plan card to the project vault."""
-    emit(add_plan_card(type_name=type_name, card_id=card_id, parent_id=parent, assignments=set_ or [], body=body if body is not None else f"# {card_id}\n", cwd=Path.cwd()))
+    """Create the user unit and timer for automatic vault sync."""
+    emit(sync_install(vault=vault, interval=interval, cwd=Path.cwd()))
 
 
-def plan_update_command(
-    card_id: Annotated[str, Parameter(name="id", help="Card id to update.")],
+def sync_remove_command() -> None:
+    """Remove sync unit and timer files for the current project vault."""
+    config = load_project_config(Path.cwd())
+    emit(sync_remove(vault=config.vault, cwd=Path.cwd()))
+
+
+def sync_enable_command() -> None:
+    """Enable and start the configured vault sync timer."""
+    emit(sync_enable(cwd=Path.cwd()))
+
+
+def sync_disable_command() -> None:
+    """Disable and stop the configured vault sync timer."""
+    emit(sync_disable(cwd=Path.cwd()))
+
+
+def sync_run_command(
     *,
-    set_: Annotated[list[str] | None, Parameter(name="set", help="Field assignment key=value; repeat for list fields.")] = None,
+    vault: Annotated[Path, Parameter(help="Path to the vault for one sync cycle.")],
 ) -> None:
-    """Update fields on an existing plan card."""
-    emit(update_plan_card(card_id=card_id, assignments=set_ or [], cwd=Path.cwd()))
-
-
-def plan_delete_command(card_id: Annotated[str, Parameter(name="id", help="Card id to delete.")]) -> None:
-    """Delete a plan card."""
-    emit(delete_plan_card(card_id=card_id, cwd=Path.cwd()))
-
-
-def plan_validate_command() -> None:
-    """Validate the plan card graph across the whole vault (references, containment, DAG cycles)."""
-    emit(validate_plan_cards(cwd=Path.cwd()))
-
-
-def plan_dag_command() -> None:
-    """Render the plan dependency and containment DAG to plan-dag.md."""
-    emit(write_plan_dag(cwd=Path.cwd()))
-
-
-def plan_migrate_command(
-    source: Annotated[Path, Parameter(name="from", help="In-repo plans directory to ingest, e.g. .agents/plans.")],
-) -> None:
-    """Migrate an in-repo card tree into the project vault."""
-    emit(migrate_plan_cards(source=source.expanduser(), cwd=Path.cwd()))
+    """Run one vault sync cycle immediately."""
+    emit(sync_run(vault=vault, cwd=Path.cwd()))
 
 
 def register_commands() -> None:
@@ -423,13 +425,13 @@ def register_commands() -> None:
     maintain_app.command(maintain_move_command, name="move")
     maintain_app.command(maintain_split_command, name="split")
     maintain_app.command(maintain_merge_command, name="merge")
-    plan_app.command(plan_add_command, name="add")
-    plan_app.command(plan_update_command, name="update")
-    plan_app.command(plan_delete_command, name="delete")
-    plan_app.command(plan_validate_command, name="validate")
-    plan_app.command(plan_dag_command, name="dag")
-    plan_app.command(plan_migrate_command, name="migrate")
     app.command(doctor_command, name="doctor")
+    app.command(status_command, name="status")
+    sync_app.command(sync_install_command, name="install")
+    sync_app.command(sync_remove_command, name="remove")
+    sync_app.command(sync_enable_command, name="enable")
+    sync_app.command(sync_disable_command, name="disable")
+    sync_app.command(sync_run_command, name="run")
 
 
 register_commands()
