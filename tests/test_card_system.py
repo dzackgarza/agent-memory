@@ -253,11 +253,8 @@ def test_shipped_task_model_enforces_complexity_range() -> None:
         models["task"].model_validate({**base, "complexity": 150})
 
 
-def test_load_card_system_config_prefers_project_cards_yaml(tmp_path: Path) -> None:
-    vault = tmp_path / "vault" / "projects" / "example-project"
-    cards_path = vault / "_meta" / "cards.yaml"
-    cards_path.parent.mkdir(parents=True)
-    payload = {
+def _minimal_cards_payload(type_name: str, id_prefix: str, container: str) -> dict[str, Any]:
+    return {
         "statuses": ["todo", "in-progress", "complete", "blocked"],
         "status_sets": {
             "standard": {
@@ -267,12 +264,12 @@ def test_load_card_system_config_prefers_project_cards_yaml(tmp_path: Path) -> N
         },
         "card_types": [
             {
-                "name": "signal",
-                "id_prefix": "SIG",
+                "name": type_name,
+                "id_prefix": id_prefix,
                 "status_set": "standard",
                 "parents": [],
                 "own_dir": True,
-                "container": "signals",
+                "container": container,
                 "fields": [
                     {"name": "id", "type": "string", "required": True},
                     {"name": "title", "type": "string", "required": True},
@@ -281,9 +278,24 @@ def test_load_card_system_config_prefers_project_cards_yaml(tmp_path: Path) -> N
             },
         ],
     }
-    cards_path.write_text(yaml.safe_dump(payload), encoding="utf-8")
 
-    config = load_card_system_config(vault)
+
+def test_load_card_system_config_prefers_project_cards_yaml(tmp_path: Path) -> None:
+    # The project override must win over a competing vault-level schema. Both files exist
+    # and declare different card types; passing the vault root plus a project_id must select
+    # the project file, proving genuine precedence rather than "the only candidate present".
+    vault = tmp_path / "vault"
+    project_id = "example-project"
+
+    vault_cards = vault / "_meta" / "cards.yaml"
+    vault_cards.parent.mkdir(parents=True)
+    vault_cards.write_text(yaml.safe_dump(_minimal_cards_payload("beacon", "BEA", "beacons")), encoding="utf-8")
+
+    project_cards = vault / "projects" / project_id / "_meta" / "cards.yaml"
+    project_cards.parent.mkdir(parents=True)
+    project_cards.write_text(yaml.safe_dump(_minimal_cards_payload("signal", "SIG", "signals")), encoding="utf-8")
+
+    config = load_card_system_config(vault, project_id)
     assert config.root == "plans"
     type_names = {card_type.name for card_type in config.card_types}
     assert type_names == {"signal"}
@@ -294,3 +306,19 @@ def test_load_card_system_config_falls_back_to_packaged_defaults_if_project_card
     vault.mkdir()
     config = load_card_system_config(vault)
     assert {card_type.name for card_type in config.card_types} >= {"feature", "plan", "phase", "task"}
+
+
+def test_partial_project_cards_yaml_overlays_defaults(tmp_path: Path) -> None:
+    # A project override that omits card_types is an overlay: it inherits the full default
+    # schema and only flips the policy key it names, rather than forking 450 lines of schema.
+    vault = tmp_path / "vault"
+    project_id = "dag-project"
+    project_cards = vault / "projects" / project_id / "_meta" / "cards.yaml"
+    project_cards.parent.mkdir(parents=True)
+    project_cards.write_text("enforce_sibling_ordering: false\n", encoding="utf-8")
+
+    config = load_card_system_config(vault, project_id)
+    assert config.enforce_sibling_ordering is False
+    # default schema is fully inherited, not replaced
+    assert {card_type.name for card_type in config.card_types} >= {"feature", "plan", "phase", "task"}
+    assert config.workflow_roles  # inherited from defaults, not dropped

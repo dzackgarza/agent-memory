@@ -20,7 +20,7 @@ import yaml
 from agent_memory.cards import load_card_system_config
 from agent_memory.cli import app as agent_memory_app
 from agent_memory.cli import main as cli_main
-from agent_memory.models import MemoryType
+from agent_memory.models import InspectOutputFormat, MemoryType
 from agent_memory.operations import (
     OKF_VERSION,
     DependencyCheck,
@@ -30,6 +30,7 @@ from agent_memory.operations import (
     VaultCommitError,
     basic_doctor,
     check_dependency,
+    inspect_schema,
     merge_probe_payloads,
     outgoing_link_keys,
     update_memory,
@@ -2044,6 +2045,26 @@ card_types:
     ticket_path = workspace.vault / "projects" / workspace.project_id / "plans" / "tickets" / "TICKET-1" / "TICKET-1.md"
     assert ticket_path.exists()
 
+    # The vault-defined schema must be enforced on write: a `status` outside the vault's own
+    # status set (todo/blocked) is rejected loudly with a clean field error, not written or
+    # silently coerced. This proves the vault-only type is threaded into field validation.
+    rejected = run_agent_memory_subprocess(
+        workspace.repo,
+        "plan",
+        "add",
+        "ticket",
+        "TICKET-2",
+        "--set",
+        "title=Bad status",
+        "--set",
+        "status=shipped",
+    )
+    assert rejected.returncode != 0
+    assert "Traceback" not in rejected.stderr
+    assert "status" in rejected.stderr
+    bad_ticket = workspace.vault / "projects" / workspace.project_id / "plans" / "tickets" / "TICKET-2"
+    assert not bad_ticket.exists()
+
 
 def test_search_content_exact_handles_paths_with_colons(tmp_path: Path) -> None:
     workspace = initialized_workspace(tmp_path)
@@ -2959,6 +2980,63 @@ def test_inspect_schema_advertises_packaged_defaults_when_no_vault_initialized(
     card_system = json_object(schema["card_system"])
     advertised = {json_string(json_object(card_type)["name"]) for card_type in json_array(card_system["types"])}
     assert advertised == {card_type.name for card_type in load_card_system_config().card_types}
+
+
+def test_inspect_schema_reports_malformed_cards_yaml_as_clean_cli_error(tmp_path: Path) -> None:
+    # A vault-authored `_meta/cards.yaml` is user-controlled data. When its top level is not a
+    # mapping (here a YAML list), a card command must fail with a clean, path-bearing CLI error
+    # -- not an uncaught AssertionError traceback from an `assert isinstance(...)` on that data.
+    vault = tmp_path / "vault"
+    run_agent_memory(tmp_path, "maintain", "init-global", "--vault", str(vault))
+    cards_path = vault / "_meta" / "cards.yaml"
+    cards_path.write_text(yaml.safe_dump(["not", "a", "mapping"]), encoding="utf-8")
+    monkeypatch_vault = agent_memory_env()
+    monkeypatch_vault["AGENT_MEMORY_VAULT"] = str(vault)
+    loose = unbound_dir(tmp_path)
+
+    result = run_agent_memory_subprocess(loose, "inspect", "schema", "--format", "json", env=monkeypatch_vault)
+
+    assert result.returncode != 0
+    assert "Traceback" not in result.stderr
+    assert str(cards_path) in result.stderr
+
+
+def test_inspect_schema_reads_advertisement_from_cwd_argument(tmp_path: Path) -> None:
+    # `inspect_schema` must resolve the advertised card schema from an explicit cwd argument
+    # (like its inspect siblings) rather than reading process-global Path.cwd(). A bound project
+    # whose vault declares an override type is advertised only if cwd routing reaches its binding.
+    workspace = initialized_workspace(tmp_path)
+    project_cards = workspace.vault / "projects" / workspace.project_id / "_meta" / "cards.yaml"
+    project_cards.parent.mkdir(parents=True, exist_ok=True)
+    project_cards.write_text(
+        yaml.safe_dump(
+            {
+                "statuses": ["todo", "in-progress", "complete", "blocked"],
+                "status_sets": {"standard": {"default": "todo", "options": ["todo", "in-progress", "complete", "blocked"]}},
+                "card_types": [
+                    {
+                        "name": "signal",
+                        "id_prefix": "SIG",
+                        "status_set": "standard",
+                        "parents": [],
+                        "own_dir": True,
+                        "container": "signals",
+                        "fields": [
+                            {"name": "id", "type": "string", "required": True},
+                            {"name": "title", "type": "string", "required": True},
+                            {"name": "status", "type": "status", "required": True},
+                        ],
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    schema = inspect_schema(output_format=InspectOutputFormat.JSON, cwd=workspace.repo)
+
+    advertised = {json_string(json_object(card_type)["name"]) for card_type in json_array(json_object(schema["card_system"])["types"])}
+    assert advertised == {"signal"}
 
 
 def test_search_defaults_to_both_scopes(tmp_path: Path) -> None:

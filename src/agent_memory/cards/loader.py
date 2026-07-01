@@ -15,8 +15,17 @@ _CARDS_SCHEMA_PATH = "cards.yaml"
 def _load_cards_payload(path: Path) -> dict:
     raw = path.read_text(encoding="utf-8")
     payload = yaml.safe_load(raw)
-    assert isinstance(payload, dict), f"cards schema must be a mapping: {path}"
+    if not isinstance(payload, dict):
+        # Local import breaks the operations->loader import cycle; operations is always
+        # fully loaded by the time a card command reaches this runtime path.
+        from agent_memory.operations import MalformedMemoryError
+
+        raise MalformedMemoryError(path, "card schema must be a top-level mapping")
     return payload
+
+
+def _defaults_payload() -> dict:
+    return _load_cards_payload(Path(str(resources.files("agent_memory.defaults").joinpath(_CARDS_SCHEMA_PATH))))
 
 
 def load_card_system_config(vault: Path | None = None, project_id: str | None = None) -> CardSystemConfig:
@@ -27,10 +36,17 @@ def load_card_system_config(vault: Path | None = None, project_id: str | None = 
         for candidate in candidates:
             if candidate.is_file():
                 payload = _load_cards_payload(candidate)
+                # A file that declares card_types is a complete schema and replaces the
+                # defaults outright (historical behavior). A partial file that omits it is
+                # an overlay: it inherits the packaged defaults and only overrides the keys
+                # it names, so a project can flip a single policy key (e.g.
+                # enforce_sibling_ordering for a DAG-style plan graph) without duplicating
+                # the whole schema.
+                if "card_types" not in payload:
+                    payload = {**_defaults_payload(), **payload}
                 return CardSystemConfig.model_validate(payload)
 
-    payload = _load_cards_payload(Path(str(resources.files("agent_memory.defaults").joinpath(_CARDS_SCHEMA_PATH))))
-    return CardSystemConfig.model_validate(payload)
+    return CardSystemConfig.model_validate(_defaults_payload())
 
 
 def load_card_models() -> dict[str, type[BaseModel]]:

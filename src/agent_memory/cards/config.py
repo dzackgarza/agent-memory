@@ -126,6 +126,11 @@ class CardSystemConfig(BaseModel):
     # transitions; each role maps to the catalog statuses that count as being in it.
     workflow_roles: dict[str, list[str]] = {}
     root: str = "plans"
+    # Tracker-style projects require a parent's like-typed children to form a totally
+    # ordered chain (each sibling dependsOn its predecessor). DAG-style projects use
+    # dependsOn as real prerequisite edges with genuine diamonds, so they disable this;
+    # acyclicity and reference integrity are still enforced separately.
+    enforce_sibling_ordering: bool = True
 
     @model_validator(mode="after")
     def check_references(self) -> CardSystemConfig:

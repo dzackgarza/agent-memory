@@ -355,7 +355,8 @@ def validate_cards(records: dict[str, CardRecord], config: CardSystemConfig) -> 
         depends[card_id] = depends_targets(record, records)
     problems.extend(dependency_cycles(depends))
     problems.extend(status_hierarchy_problems(records, config))
-    problems.extend(sibling_ordering_problems(records))
+    if config.enforce_sibling_ordering:
+        problems.extend(sibling_ordering_problems(records))
     problems.extend(filesystem_hierarchy_problems(records, config))
     problems.extend(tags_from_ancestry_problems(records))
     return problems

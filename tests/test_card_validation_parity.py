@@ -231,6 +231,35 @@ def test_sibling_ordering_single_child_needs_no_order(tmp_path: Path) -> None:
     assert [p for p in problems if p.kind == "sibling-ordering"] == []
 
 
+def test_sibling_ordering_disabled_allows_dag_siblings(tmp_path: Path) -> None:
+    # A DAG project sets enforce_sibling_ordering=False: unordered like-typed siblings
+    # (no declared 'plans' chain, no predecessor dependsOn) are legal, because dependsOn
+    # is a real prerequisite edge here, not sibling sequencing.
+    config, models = models_and_config()
+    dag_config = config.model_copy(update={"enforce_sibling_ordering": False})
+    root = tmp_path / "p" / "plans"
+    make_feature(root, config, models, "ONE", "in-progress")
+    make_plan(root, config, models, "A", "in-progress", "FEATURE-ONE")
+    make_plan(root, config, models, "B", "in-progress", "FEATURE-ONE")
+    problems = validate_cards(load_card_records([root], dag_config, models), dag_config)
+    assert [p for p in problems if p.kind == "sibling-ordering"] == []
+
+
+def test_sibling_ordering_disabled_still_catches_cycles(tmp_path: Path) -> None:
+    # Turning off sibling ordering must not weaken the real DAG invariant: a dependsOn
+    # cycle is still reported.
+    config, models = models_and_config()
+    dag_config = config.model_copy(update={"enforce_sibling_ordering": False})
+    root = tmp_path / "p" / "plans"
+    make_feature(root, config, models, "ONE", "in-progress")
+    make_plan(root, config, models, "A", "in-progress", "FEATURE-ONE")
+    make_plan(root, config, models, "B", "in-progress", "FEATURE-ONE")
+    update_card(root, config, models, "PLAN-A", {"dependsOn": ["[[PLAN-B]]"]})
+    update_card(root, config, models, "PLAN-B", {"dependsOn": ["[[PLAN-A]]"]})
+    problems = validate_cards(load_card_records([root], dag_config, models), dag_config)
+    assert any(p.kind == "cycle" for p in problems)
+
+
 # --- filesystem hierarchy ---------------------------------------------------
 
 
