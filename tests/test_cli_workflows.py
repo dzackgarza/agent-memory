@@ -3039,6 +3039,42 @@ def test_inspect_schema_reads_advertisement_from_cwd_argument(tmp_path: Path) ->
     assert advertised == {"signal"}
 
 
+def test_inspect_overview_is_resilient_to_one_malformed_note_and_reports_it(tmp_path: Path) -> None:
+    # M1 (#52): a single non-conforming note must not abort a vault-wide scan. `inspect
+    # overview` must count every well-formed note and report the offending note as a
+    # per-note finding naming the file -- never an uncaught traceback.
+    workspace = initialized_workspace(tmp_path)
+    add_cli_memory(workspace, scope="project", memory_type="decision", title="Good One", content="alpha")
+    add_cli_memory(workspace, scope="project", memory_type="decision", title="Good Two", content="beta")
+
+    # Structurally malformed frontmatter (invalid YAML) is permanently non-conforming under
+    # any schema, so it stays a finding independent of later nested-field support (M3/#48).
+    broken = workspace.vault / "projects" / workspace.project_id / "decisions" / "broken.md"
+    broken.write_text("---\ntitle: [unterminated\n---\nbody\n", encoding="utf-8")
+
+    result = run_agent_memory_subprocess(workspace.repo, "inspect", "overview", "--scope", "project", "--format", "json")
+
+    assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr
+    overview = json.loads(result.stdout)
+    assert json_object(overview["totals"])["notes"] == 2
+    findings = json_array(overview["findings"])
+    assert len(findings) == 1
+    assert "broken.md" in json_string(json_object(findings[0])["path"])
+
+
+def test_plan_add_unknown_card_type_is_clean_cli_error(tmp_path: Path) -> None:
+    # M1 (#52): an unknown card type is user input; it must produce a clean CLI error that
+    # names the offending type, not an uncaught AssertionError from parse_card_fields.
+    workspace = initialized_workspace(tmp_path)
+
+    result = run_agent_memory_subprocess(workspace.repo, "plan", "add", "nonesuch", "X-1", "--set", "title=Y")
+
+    assert result.returncode != 0
+    assert "Traceback" not in result.stderr
+    assert "nonesuch" in result.stderr
+
+
 def test_search_defaults_to_both_scopes(tmp_path: Path) -> None:
     # Issue #22: a bare `search <term>` with no --scope searches both project and global.
     workspace = initialized_workspace(tmp_path)
