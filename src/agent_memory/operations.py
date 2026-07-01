@@ -238,6 +238,8 @@ class MalformedMemoryError(ValueError):
     """Raised when a vault Markdown file is not a valid memory document."""
 
     def __init__(self, path: Path, detail: str) -> None:
+        self.path = path
+        self.detail = detail
         super().__init__(f"Malformed memory file {path}: {detail}")
 
 
@@ -310,6 +312,23 @@ class NoteRecord:
     tags: tuple[str, ...]
     timestamp: str | None
     document: MemoryDocument
+
+
+@dataclass(frozen=True)
+class NoteFinding:
+    """One non-conforming note surfaced by a resilient scan instead of aborting it."""
+
+    path: Path
+    key: str
+    message: str
+
+
+@dataclass(frozen=True)
+class NoteScan:
+    """Total split of a vault scan: every scanned file is either a record or a finding."""
+
+    records: tuple[NoteRecord, ...]
+    findings: tuple[NoteFinding, ...]
 
 
 @dataclass(frozen=True)
@@ -709,12 +728,14 @@ def search_metadata(
 ) -> JsonObject:
     config = config_for_search_scope(scope, cwd)
     created_after_datetime = parse_created_after(created_after)
+    scan = scan_note_records(config, scope)
     records = [
-        metadata_search_record_json(record) for record in inspect_note_records(config, scope) if note_record_matches_metadata(record, memory_type, tag, created_after_datetime)
+        metadata_search_record_json(record) for record in scan.records if note_record_matches_metadata(record, memory_type, tag, created_after_datetime)
     ]
     return {
         "scope": scope.value,
         "results": json_list(records[: config.search_max_results]),
+        "findings": json_list([note_finding_json(finding) for finding in scan.findings]),
     }
 
 
@@ -2173,15 +2194,44 @@ def memory_note_directories(config: ProjectConfig, scope: SearchScope) -> tuple[
     return tuple(memory_directory(config, memory_scope, memory_type) for memory_scope in scope_order for memory_type in MemoryType)
 
 
+def scan_note_records(config: ProjectConfig, scope: SearchScope) -> NoteScan:
+    # Resilient scan: one non-conforming note must not abort the whole vault operation.
+    # Every malformed-data failure is a caught MalformedMemoryError, surfaced as a per-note
+    # finding naming the file; any other exception is a real bug and still propagates.
+    records: list[NoteRecord] = []
+    findings: list[NoteFinding] = []
+    for path in memory_files(config, scope):
+        try:
+            records.append(note_record_for_path(config, path))
+        except MalformedMemoryError as exc:
+            findings.append(NoteFinding(path=path, key=memory_key(config.vault, path), message=exc.detail))
+    return NoteScan(records=tuple(records), findings=tuple(findings))
+
+
 def inspect_note_records(config: ProjectConfig, scope: SearchScope) -> tuple[NoteRecord, ...]:
-    return tuple(note_record_for_path(config, path) for path in memory_files(config, scope))
+    return scan_note_records(config, scope).records
+
+
+def _note_scope(value: str, path: Path) -> MemoryScope:
+    try:
+        return MemoryScope(value)
+    except ValueError as exc:
+        raise MalformedMemoryError(path, f"frontmatter scope is not a known scope: {value}") from exc
+
+
+def _note_type(value: str, path: Path) -> MemoryType:
+    try:
+        return MemoryType(value)
+    except ValueError as exc:
+        raise MalformedMemoryError(path, f"frontmatter type is not a known memory type: {value}") from exc
 
 
 def note_record_for_path(config: ProjectConfig, path: Path) -> NoteRecord:
     document = read_memory(path)
-    stored_scope = MemoryScope(metadata_string(document.metadata, "scope", path))
+    stored_scope = _note_scope(metadata_string(document.metadata, "scope", path), path)
     layout_scope = MemoryScope(inspect_scope_for_path(config, path))
-    assert stored_scope is layout_scope, "memory note metadata scope must match vault layout"
+    if stored_scope is not layout_scope:
+        raise MalformedMemoryError(path, "frontmatter scope must match the note's vault location")
     tags = document.metadata.get("tags")
     if tags is None:
         raise MalformedMemoryError(path, "frontmatter must include tags")
@@ -2192,7 +2242,7 @@ def note_record_for_path(config: ProjectConfig, path: Path) -> NoteRecord:
         key=memory_key(config.vault, path),
         path=path,
         title=metadata_string(document.metadata, "title", path),
-        memory_type=MemoryType(metadata_string(document.metadata, "type", path)),
+        memory_type=_note_type(metadata_string(document.metadata, "type", path), path),
         scope=stored_scope,
         tags=tuple(tags),
         timestamp=metadata_string_optional(document.metadata, "timestamp", path),
@@ -2314,7 +2364,8 @@ def inspect_overview(
 ) -> JsonObject:
     assert output_format is InspectOutputFormat.JSON, "inspect overview currently emits JSON"
     config = load_project_config(cwd)
-    notes = inspect_note_records(config, scope)
+    scan = scan_note_records(config, scope)
+    notes = scan.records
     indexes = inspect_index_records(config, scope)
     return {
         "vault": str(config.vault),
@@ -2327,6 +2378,15 @@ def inspect_overview(
         },
         "notes_by_scope": inspect_counts([note.scope.value for note in notes]),
         "notes_by_type": inspect_counts([note.memory_type.value for note in notes]),
+        "findings": json_list([note_finding_json(finding) for finding in scan.findings]),
+    }
+
+
+def note_finding_json(finding: NoteFinding) -> JsonObject:
+    return {
+        "path": str(finding.path),
+        "key": finding.key,
+        "message": finding.message,
     }
 
 
@@ -3064,7 +3124,9 @@ def parse_card_fields(
     empty_set: Sequence[str] | None = None,
 ) -> dict[str, object]:
     spec = next((card_type for card_type in cards_config.card_types if card_type.name == type_name), None)
-    assert spec is not None, f"unknown card type: {type_name}"
+    if spec is None:
+        known = ", ".join(sorted(card_type.name for card_type in cards_config.card_types))
+        raise CardFieldError(f"unknown card type {type_name}; known types: {known}")
     field_types = {field.name: field.type for field in spec.fields}
     fields: dict[str, object] = {}
     for assignment in assignments:

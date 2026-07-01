@@ -2153,10 +2153,23 @@ def write_raw_project_note(workspace: CliWorkspace, slug: str, text: str) -> Pat
     return note
 
 
-def test_read_memory_invalid_yaml_frontmatter_is_structured_cli_error(tmp_path: Path) -> None:
-    # F4: frontmatter.loads raises yaml.YAMLError (NOT a ValueError subclass) on invalid
-    # YAML, so the record scan must convert it into a path-bearing MalformedMemoryError
-    # that cli.main renders cleanly — not an uncaught YAMLError traceback.
+def _metadata_scan_findings(result: subprocess.CompletedProcess[str]) -> JsonArray:
+    # M1 (#52): a malformed note is a per-note finding, not a fatal scan abort. The scan
+    # completes (rc 0, no traceback) and reports the note structurally in `findings`.
+    assert result.returncode == 0, result.stderr
+    assert "Traceback" not in result.stderr
+    return json_array(parse_json_stdout(result)["findings"])
+
+
+def _finding_detail_contains(findings: JsonArray, note: Path, token: str) -> bool:
+    return any(note.name in json_string(json_object(finding)["path"]) and token in json_string(json_object(finding)["message"]) for finding in findings)
+
+
+def test_read_memory_invalid_yaml_frontmatter_is_reported_as_finding(tmp_path: Path) -> None:
+    # F4 (surfaced as an M1 finding): frontmatter.loads raises yaml.YAMLError (NOT a
+    # ValueError subclass) on invalid YAML. The scan must convert it into a path-bearing
+    # MalformedMemoryError reported as a finding — never an uncaught YAMLError traceback,
+    # and never a vault-wide abort.
     workspace = initialized_workspace(tmp_path)
     note = write_raw_project_note(
         workspace,
@@ -2166,16 +2179,15 @@ def test_read_memory_invalid_yaml_frontmatter_is_structured_cli_error(tmp_path: 
 
     result = run_agent_memory_subprocess(workspace.repo, "search", "metadata", "--scope", "project")
 
-    assert result.returncode != 0
-    assert "Malformed memory file" in result.stderr
-    assert note.name in result.stderr
-    assert "Traceback" not in result.stderr
     assert "YAMLError" not in result.stderr
+    findings = _metadata_scan_findings(result)
+    assert _finding_detail_contains(findings, note, "valid YAML")
 
 
-def test_note_missing_required_field_is_structured_cli_error(tmp_path: Path) -> None:
-    # F1: a note missing a required frontmatter field (scope) must fail through the
-    # path-bearing MalformedMemoryError contract, not an uncaught AssertionError.
+def test_note_missing_required_field_is_reported_as_finding(tmp_path: Path) -> None:
+    # F1 (surfaced as an M1 finding): a note missing a required frontmatter field (scope)
+    # must be reported through the path-bearing MalformedMemoryError contract as a finding,
+    # not an uncaught AssertionError and not a vault-wide abort.
     workspace = initialized_workspace(tmp_path)
     note = write_raw_project_note(
         workspace,
@@ -2185,17 +2197,15 @@ def test_note_missing_required_field_is_structured_cli_error(tmp_path: Path) -> 
 
     result = run_agent_memory_subprocess(workspace.repo, "search", "metadata", "--scope", "project")
 
-    assert result.returncode != 0
-    assert "Malformed memory file" in result.stderr
-    assert note.name in result.stderr
-    assert "scope" in result.stderr
     assert "AssertionError" not in result.stderr
-    assert "Traceback" not in result.stderr
+    findings = _metadata_scan_findings(result)
+    assert _finding_detail_contains(findings, note, "scope")
 
 
-def test_note_optional_field_wrong_type_is_structured_cli_error(tmp_path: Path) -> None:
-    # F2: a present-but-non-string optional field (timestamp: true) must raise the
-    # structured MalformedMemoryError, not an uncaught AssertionError.
+def test_note_optional_field_wrong_type_is_reported_as_finding(tmp_path: Path) -> None:
+    # F2 (surfaced as an M1 finding): a present-but-non-string optional field
+    # (timestamp: true) must be reported as a structured MalformedMemoryError finding,
+    # not an uncaught AssertionError.
     workspace = initialized_workspace(tmp_path)
     note = write_raw_project_note(
         workspace,
@@ -2205,17 +2215,15 @@ def test_note_optional_field_wrong_type_is_structured_cli_error(tmp_path: Path) 
 
     result = run_agent_memory_subprocess(workspace.repo, "search", "metadata", "--scope", "project")
 
-    assert result.returncode != 0
-    assert "Malformed memory file" in result.stderr
-    assert note.name in result.stderr
-    assert "timestamp" in result.stderr
     assert "AssertionError" not in result.stderr
-    assert "Traceback" not in result.stderr
+    findings = _metadata_scan_findings(result)
+    assert _finding_detail_contains(findings, note, "timestamp")
 
 
-def test_note_missing_tags_is_structured_cli_error(tmp_path: Path) -> None:
-    # F3: a note missing the required `tags` field must raise a path-bearing
-    # MalformedMemoryError from note_record_for_path, not an uncaught AssertionError.
+def test_note_missing_tags_is_reported_as_finding(tmp_path: Path) -> None:
+    # F3 (surfaced as an M1 finding): a note missing the required `tags` field must be
+    # reported as a path-bearing MalformedMemoryError finding from note_record_for_path,
+    # not an uncaught AssertionError.
     workspace = initialized_workspace(tmp_path)
     note = write_raw_project_note(
         workspace,
@@ -2225,11 +2233,9 @@ def test_note_missing_tags_is_structured_cli_error(tmp_path: Path) -> None:
 
     result = run_agent_memory_subprocess(workspace.repo, "search", "metadata", "--scope", "project")
 
-    assert result.returncode != 0
-    assert "Malformed memory file" in result.stderr
-    assert note.name in result.stderr
     assert "AssertionError" not in result.stderr
-    assert "Traceback" not in result.stderr
+    findings = _metadata_scan_findings(result)
+    assert _finding_detail_contains(findings, note, "tags")
 
 
 def test_note_empty_timestamp_reads_as_absent(tmp_path: Path) -> None:
