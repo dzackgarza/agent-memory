@@ -1,0 +1,40 @@
+[fields.type]
+required = true
+type = "memory type"
+
+[fields.title]
+required = true
+type = "string"
+
+[fields.description]
+required = true
+type = "string"
+
+[fields.tags]
+required = true
+type = "string list"
+
+[fields.timestamp]
+required = true
+type = "timestamp string with timezone"
+
+[fields.scope]
+required = true
+type = "memory scope"
+
+[fields.source]
+required = true
+type = "literal agent"
+
+[fields.confidence]
+required = true
+type = "literal high"
+
+[fields.promotable]
+required = true
+type = "boolean"
+
+[fields.project_id]
+required = false
+type = "string"
+applies_to = "project notes"
