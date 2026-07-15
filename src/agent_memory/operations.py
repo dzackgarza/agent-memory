@@ -4259,11 +4259,17 @@ def list_queue_items(cwd: Path) -> JsonObject:
     return {"items": json_list(queue_records)}
 
 
-def update_card_record(card_id: str, assignments: Sequence[str], cwd: Path, body: str | None = None) -> JsonObject:
+def update_card_record(
+    card_id: str,
+    assignments: Sequence[str],
+    cwd: Path,
+    body: str | None = None,
+    empty_set: Sequence[str] | None = None,
+) -> JsonObject:
     config = load_project_config(cwd)
     cards_config, models = load_card_system(config)
     type_name = card_type_for_id(cards_config, card_id).name
-    updates = parse_card_fields(cards_config, type_name, assignments)
+    updates = parse_card_fields(cards_config, type_name, assignments, empty_set)
     path = write_card_updates(
         project_plans_root(config, cards_config),
         cards_config,

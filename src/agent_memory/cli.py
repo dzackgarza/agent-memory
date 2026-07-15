@@ -619,6 +619,10 @@ def card_update_command(
             allow_leading_hyphen=True,
         ),
     ] = None,
+    empty_set: Annotated[
+        list[str] | None,
+        Parameter(name="empty-set", help="Fields to replace with empty lists."),
+    ] = None,
     body: Annotated[str | None, Parameter(help="Replacement Markdown body for the card.")] = None,
     body_file: Annotated[
         Path | None,
@@ -633,6 +637,7 @@ def card_update_command(
         update_card_record(
             card_id=card_id,
             assignments=set_ or [],
+            empty_set=empty_set,
             cwd=Path.cwd(),
             body=replacement_body,
         )
@@ -713,6 +718,10 @@ def generated_card_update_command(card_type: CardTypeSpec) -> Callable[..., None
                 allow_leading_hyphen=True,
             ),
         ] = None,
+        empty_set: Annotated[
+            list[str] | None,
+            Parameter(name="empty-set", help="Fields to replace with empty lists."),
+        ] = None,
         body: Annotated[str | None, Parameter(help="Replacement Markdown body for the card.")] = None,
         body_file: Annotated[
             Path | None,
@@ -726,6 +735,7 @@ def generated_card_update_command(card_type: CardTypeSpec) -> Callable[..., None
             update_card_record(
                 card_id=card_id,
                 assignments=set_ or [],
+                empty_set=empty_set,
                 cwd=Path.cwd(),
                 body=replacement_body,
             )
