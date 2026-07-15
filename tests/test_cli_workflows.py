@@ -4361,6 +4361,45 @@ def test_plan_add_missing_body_file_fails_through_cli_boundary_without_writing_c
     assert not card_file.exists()
 
 
+def test_plan_update_replaces_body_without_rewriting_card_metadata(tmp_path: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    add_cli_plan_tree(
+        workspace,
+        feature_id="FEATURE-BODY-UPDATE",
+        plan_id="PLAN-BODY-UPDATE",
+        phase_id="PHASE-BODY-UPDATE",
+        task_id="TASK-BODY-UPDATE",
+        feature_title="Body update feature",
+        plan_title="Body update plan",
+        description_signal="body-update-signal-82c4",
+    )
+    replacement_body = "# Corrected mathematical plan\n\nNo private ontology.\n"
+    body_file = tmp_path / "updated-plan-body.md"
+    body_file.write_text(replacement_body, encoding="utf-8")
+
+    run_agent_memory(
+        workspace.repo,
+        "plan",
+        "update",
+        "PLAN-BODY-UPDATE",
+        "--body-file",
+        str(body_file),
+    )
+
+    shown_plan = parse_json_stdout(run_agent_memory(workspace.repo, "plan", "show", "PLAN-BODY-UPDATE"))
+    assert shown_plan["body"] == replacement_body
+    assert shown_plan["metadata"] == {
+        "description": "body-update-signal-82c4 plan",
+        "id": "PLAN-BODY-UPDATE",
+        "parents": ["[[FEATURE-BODY-UPDATE]]"],
+        "status": "in-progress",
+        "successCriteria": ["plan ships"],
+        "tags": ["FEATURE-BODY-UPDATE"],
+        "tasks": ["[[TASK-BODY-UPDATE]]"],
+        "title": "Body update plan",
+    }
+
+
 def test_plan_add_unknown_card_type_is_structured_cli_error(tmp_path: Path) -> None:
     workspace = initialized_workspace(tmp_path)
     unsupported_type = "milestone"
