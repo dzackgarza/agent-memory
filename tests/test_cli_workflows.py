@@ -4384,6 +4384,8 @@ def test_plan_update_replaces_body_without_rewriting_card_metadata(tmp_path: Pat
         "PLAN-BODY-UPDATE",
         "--body-file",
         str(body_file),
+        "--empty-set",
+        "tags",
     )
 
     shown_plan = parse_json_stdout(run_agent_memory(workspace.repo, "plan", "show", "PLAN-BODY-UPDATE"))
@@ -4394,7 +4396,7 @@ def test_plan_update_replaces_body_without_rewriting_card_metadata(tmp_path: Pat
         "parents": ["[[FEATURE-BODY-UPDATE]]"],
         "status": "in-progress",
         "successCriteria": ["plan ships"],
-        "tags": ["FEATURE-BODY-UPDATE"],
+        "tags": [],
         "tasks": ["[[TASK-BODY-UPDATE]]"],
         "title": "Body update plan",
     }
