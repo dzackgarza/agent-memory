@@ -99,11 +99,14 @@ def update_card(
     models: dict[str, type[BaseModel]],
     card_id: str,
     updates: dict[str, object],
+    *,
+    body: str | None = None,
 ) -> Path:
     path = find_card_path(plans_root, card_id)
-    metadata, body = split_card(path.read_text(encoding="utf-8"))
+    metadata, current_body = split_card(path.read_text(encoding="utf-8"))
     validated = models[card_type_for_id(config, card_id).name].model_validate({**metadata, **updates})
-    path.write_text(render_card(validated.model_dump(exclude_unset=True), body), encoding="utf-8")
+    updated_body = current_body if body is None else body
+    path.write_text(render_card(validated.model_dump(exclude_unset=True), updated_body), encoding="utf-8")
     return path
 
 

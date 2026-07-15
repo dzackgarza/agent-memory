@@ -619,9 +619,24 @@ def card_update_command(
             allow_leading_hyphen=True,
         ),
     ] = None,
+    body: Annotated[str | None, Parameter(help="Replacement Markdown body for the card.")] = None,
+    body_file: Annotated[
+        Path | None,
+        Parameter(name="body-file", help="Path to a file containing the replacement Markdown body."),
+    ] = None,
 ) -> None:
     """Update fields on an existing schema-defined card."""
-    emit(update_card_record(card_id=card_id, assignments=set_ or [], cwd=Path.cwd()))
+    replacement_body = None
+    if body is not None or body_file is not None:
+        replacement_body = resolve_card_body(card_id, body, body_file)
+    emit(
+        update_card_record(
+            card_id=card_id,
+            assignments=set_ or [],
+            cwd=Path.cwd(),
+            body=replacement_body,
+        )
+    )
 
 
 def card_delete_command(card_id: Annotated[str, Parameter(name="id", help="Card id to delete.")]) -> None:
@@ -698,8 +713,23 @@ def generated_card_update_command(card_type: CardTypeSpec) -> Callable[..., None
                 allow_leading_hyphen=True,
             ),
         ] = None,
+        body: Annotated[str | None, Parameter(help="Replacement Markdown body for the card.")] = None,
+        body_file: Annotated[
+            Path | None,
+            Parameter(name="body-file", help="Path to a file containing the replacement Markdown body."),
+        ] = None,
     ) -> None:
-        emit(update_card_record(card_id=card_id, assignments=set_ or [], cwd=Path.cwd()))
+        replacement_body = None
+        if body is not None or body_file is not None:
+            replacement_body = resolve_card_body(card_id, body, body_file)
+        emit(
+            update_card_record(
+                card_id=card_id,
+                assignments=set_ or [],
+                cwd=Path.cwd(),
+                body=replacement_body,
+            )
+        )
 
     update_for_type.__name__ = f"{card_type.name}_update_command"
     return update_for_type
