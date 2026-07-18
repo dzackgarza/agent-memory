@@ -99,6 +99,32 @@ def test_installed_console_help_is_static_in_dependency_poor_unbound_cwd(
     assert_no_state_changes(cwd, home, before)
 
 
+# This test proves that schema-derived static help exposes the same packaged-schema
+# provenance and active-schema route across generic and generated card commands.
+def test_installed_console_schema_derived_help_declares_provenance(
+    installed_console: Path,
+    tmp_path: Path,
+) -> None:
+    cwd = unbound_cwd(tmp_path)
+    empty_path = tmp_path / "path"
+    empty_path.mkdir()
+    environment = isolated_environment(tmp_path, empty_path)
+    provenance = "This help reflects the packaged schema."
+    active_schema_route = "agent-memory inspect schema --format json"
+
+    generic_help = run_console(installed_console, cwd, "card", "add", "--help", environment=environment)
+    generated_help = run_console(installed_console, cwd, "plan", "add", "--help", environment=environment)
+
+    assert generic_help.returncode == 0
+    assert generated_help.returncode == 0
+    assert provenance in generic_help.stdout
+    assert provenance in generated_help.stdout
+    assert active_schema_route in " ".join(generic_help.stdout.split())
+    assert active_schema_route in " ".join(generated_help.stdout.split())
+    assert generic_help.stderr == ""
+    assert generated_help.stderr == ""
+
+
 # This test proves that this repository owns and correctly exposes its static package
 # contract as structured data without entering the vault or optional-runtime boundary.
 def test_installed_console_version_is_structured_in_dependency_poor_unbound_cwd(
@@ -123,6 +149,33 @@ def test_installed_console_version_is_structured_in_dependency_poor_unbound_cwd(
         "capabilities": [REQUIRED_CAPABILITY],
     }
     assert result.stderr == ""
+    assert_no_state_changes(cwd, home, before)
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ("--version",),
+        ("--version", "--format", "text"),
+    ],
+)
+def test_installed_console_rejects_malformed_version_statically(
+    installed_console: Path,
+    tmp_path: Path,
+    arguments: tuple[str, ...],
+) -> None:
+    cwd = unbound_cwd(tmp_path)
+    empty_path = tmp_path / "path"
+    empty_path.mkdir()
+    environment = isolated_environment(tmp_path, empty_path)
+    home = Path(environment["HOME"])
+    before = (state_snapshot(cwd), state_snapshot(home))
+
+    result = run_console(installed_console, cwd, *arguments, environment=environment)
+
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert result.stderr == "Error: --version requires --format json and an optional --require-capability ID.\n"
     assert_no_state_changes(cwd, home, before)
 
 
