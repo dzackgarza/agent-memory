@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import json
-import shutil
 import sys
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated
 
@@ -13,7 +11,7 @@ from cyclopts import App, Parameter
 from pydantic import ValidationError
 
 from agent_memory.cards.config import CardSystemConfig, CardTypeSpec
-from agent_memory.cards.loader import CardConfigError
+from agent_memory.cards.loader import CardConfigError, load_card_system_config
 from agent_memory.cards.storage import CardLookupError, CardPlacementError
 from agent_memory.models import (
     ContentSearchMode,
@@ -98,41 +96,10 @@ from agent_memory.operations import (
     doctor as run_doctor,
 )
 
-app = App(
-    name="agent-memory",
-    help=(
-        "Memory database CLI for global and project Markdown vaults. "
-        "Use `agent-memory maintain init-global --vault <path>` once, "
-        "`agent-memory init project --vault <path>` per repository, then `add`, `search`, "
-        "`inspect`, `retrieve`, `update`, `delete`, and `plan` during normal agent work."
-    ),
-)
-init_app = app.command(App(name="init", help="Initialize project memory bindings."))
-search_app = app.command(App(name="search", help="Query memories by keys, content, or metadata."))
-inspect_app = app.command(App(name="inspect", help="Read-only vault navigation and analysis commands."))
-maintain_app = app.command(App(name="maintain", help="Vault setup and maintenance workflows."))
-card_app = app.command(App(name="card", help="Operate on schema-defined vault-backed cards."))
-sync_app = app.command(App(name="sync", help="Synchronize the configured memory vault with its git remote."))
-links_app = app.command(App(name="links", help="Inspect and rewrite vault links."))
-todo_app = app.command(App(name="todo", help="Mutate structured todos on vault plan records."))
-queue_app = app.command(App(name="queue", help="Append and list global agent work queue items."))
-
 
 class CliUsageError(RuntimeError):
     """Raised when arguments are coherent CLI syntax but invalid together."""
 
-
-@dataclass(frozen=True)
-class CardConfigAvailable:
-    config: CardSystemConfig
-
-
-@dataclass(frozen=True)
-class CardConfigUnavailable:
-    error: CardConfigError
-
-
-type CardConfigRegistrationState = CardConfigAvailable | CardConfigUnavailable
 
 
 def maintain_init_global(
@@ -772,16 +739,14 @@ ROOT_COMMAND_NAMES = {
 }
 
 
-def active_card_config() -> CardSystemConfig:
-    if shutil.which("git") is None:
-        cards_config, _models = load_card_system(None)
-        return cards_config
+
+def operational_card_config() -> CardSystemConfig:
     config = config_for_schema_advertisement(Path.cwd())
     cards_config, _models = load_card_system(config)
     return cards_config
 
 
-def register_commands(registration_state: CardConfigRegistrationState) -> None:
+def register_commands(config: CardSystemConfig) -> None:
     maintain_app.command(maintain_init_global, name="init-global")
     maintain_app.command(maintain_skill_command, name="skill")
     maintain_app.command(maintain_add_card_status_option_command, name="add-card-status-option")
@@ -824,8 +789,7 @@ def register_commands(registration_state: CardConfigRegistrationState) -> None:
     card_app.command(card_validate_command, name="validate")
     card_app.command(card_dag_command, name="dag")
     card_app.command(card_migrate_command, name="migrate")
-    if isinstance(registration_state, CardConfigAvailable):
-        register_generated_card_type_commands(registration_state.config)
+    register_generated_card_type_commands(config)
     links_app.command(links_rewrite_command, name="rewrite")
     sync_app.command(sync_run_command, name="run")
     sync_app.command(sync_status_command, name="status")
@@ -863,9 +827,14 @@ def field_help(config: CardSystemConfig, card_type_name: str, field_name: str, f
     return f"{field_name} ({field_type})"
 
 
+CARD_HELP_PROVENANCE = "This help reflects the packaged schema. Use `agent-memory inspect schema --format json` for the active schema."
+
+
 def card_add_help_text(config: CardSystemConfig) -> str:
     doc = [
         "Add a schema-defined card to the project vault.",
+        "",
+        CARD_HELP_PROVENANCE,
         "",
         "Allowed card types and id prefixes:",
     ]
@@ -883,6 +852,8 @@ def card_type_add_help_text(config: CardSystemConfig, card_type: CardTypeSpec) -
     doc = [
         f"Add a {card_type.name} card to the project vault.",
         "",
+        CARD_HELP_PROVENANCE,
+        "",
         f"ID prefix: {card_type.id_prefix}-",
         f"Container: {card_type.container or '<parent>'}",
         "",
@@ -893,15 +864,33 @@ def card_type_add_help_text(config: CardSystemConfig, card_type: CardTypeSpec) -
     return "\n".join(doc)
 
 
-try:
-    active_config = active_card_config()
-except CardConfigError as error:
-    CARD_CONFIG_REGISTRATION_STATE: CardConfigRegistrationState = CardConfigUnavailable(error)
-else:
-    CARD_CONFIG_REGISTRATION_STATE = CardConfigAvailable(active_config)
-    card_add_command.__doc__ = card_add_help_text(active_config)
+def build_cli(config: CardSystemConfig | None = None) -> App:
+    global app, init_app, search_app, inspect_app, maintain_app, card_app, sync_app, links_app, todo_app, queue_app
+    schema = load_card_system_config() if config is None else config
+    app = App(
+        name="agent-memory",
+        help=(
+            "Memory database CLI for global and project Markdown vaults. "
+            "Use `agent-memory maintain init-global --vault <path>` once, "
+            "`agent-memory init project --vault <path>` per repository, then `add`, `search`, "
+            "`inspect`, `retrieve`, `update`, `delete`, and `plan` during normal agent work."
+        ),
+    )
+    init_app = app.command(App(name="init", help="Initialize project memory bindings."))
+    search_app = app.command(App(name="search", help="Query memories by keys, content, or metadata."))
+    inspect_app = app.command(App(name="inspect", help="Read-only vault navigation and analysis commands."))
+    maintain_app = app.command(App(name="maintain", help="Vault setup and maintenance workflows."))
+    card_app = app.command(App(name="card", help="Operate on schema-defined vault-backed cards."))
+    sync_app = app.command(App(name="sync", help="Synchronize the configured memory vault with its git remote."))
+    links_app = app.command(App(name="links", help="Inspect and rewrite vault links."))
+    todo_app = app.command(App(name="todo", help="Mutate structured todos on vault plan records."))
+    queue_app = app.command(App(name="queue", help="Append and list global agent work queue items."))
+    card_add_command.__doc__ = card_add_help_text(schema)
+    register_commands(schema)
+    return app
 
-register_commands(CARD_CONFIG_REGISTRATION_STATE)
+
+app = build_cli()
 
 
 def emit(payload: Mapping[str, JsonValue]) -> None:
@@ -921,24 +910,28 @@ def missing_argument_message(error: cyclopts.exceptions.MissingArgumentError, ar
     return message
 
 
-def command_requires_card_schema(arguments: list[str]) -> bool:
+def command_requires_active_card_schema(arguments: list[str]) -> bool:
     if not arguments or arguments[0].startswith("-"):
         return False
-    return arguments[0] == "card" or arguments[0] not in ROOT_COMMAND_NAMES
+    if arguments[0] not in ROOT_COMMAND_NAMES:
+        return True
+    return arguments[0] == "card" or tuple(arguments[:2]) in {
+        ("inspect", "schema"),
+        ("maintain", "add-card-status-option"),
+    }
 
 
-def main() -> None:
-    scope_hint = add_command_scope_hint(sys.argv[1:])
+def main(arguments: list[str] | None = None) -> None:
+    invocation_arguments = sys.argv[1:] if arguments is None else arguments
+    scope_hint = add_command_scope_hint(invocation_arguments)
     if scope_hint is not None:
         print(f"Error: {scope_hint}", file=sys.stderr)
-        raise SystemExit(1)
-    if isinstance(CARD_CONFIG_REGISTRATION_STATE, CardConfigUnavailable) and command_requires_card_schema(sys.argv[1:]):
-        print(f"Error: {CARD_CONFIG_REGISTRATION_STATE.error}", file=sys.stderr)
         raise SystemExit(1)
 
     try:
         basic_doctor(Path.cwd())
-        app(sys.argv[1:], print_error=False, exit_on_error=False)
+        schema = operational_card_config() if command_requires_active_card_schema(invocation_arguments) else load_card_system_config()
+        build_cli(schema)(invocation_arguments, print_error=False, exit_on_error=False)
     except cyclopts.exceptions.MissingArgumentError as e:
         print(f"Error: {missing_argument_message(e, sys.argv[1:])}", file=sys.stderr)
         raise SystemExit(1)

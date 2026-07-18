@@ -1,0 +1,3 @@
+card_schema_revision = "1"
+guidance_revision = "1"
+capabilities = ["inspect-paths-kind-v2"]

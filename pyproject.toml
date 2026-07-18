@@ -29,7 +29,7 @@ dev = [
 ]
 
 [project.scripts]
-agent-memory = "agent_memory.cli:main"
+agent-memory = "agent_memory.__main__:main"
 
 [tool.maturin]
 python-source = "src"
