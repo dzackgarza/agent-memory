@@ -26,29 +26,47 @@ Project memory key: `projects/github.com__dzackgarza__agent-memory/index`.
 
 Repository `.agents` and `.hermes` paths are symlinks to the same vault-owned project directory.
 
+Run agent-memory through this command prefix:
+
+```bash
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory
+```
+
+Before normal memory work, preflight shipped guidance requirements:
+
+```bash
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory --version --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory --version --format json --require-capability inspect-paths-kind-v2
+```
+
 Before changing architecture, search both project and global memory:
 
 ```bash
-agent-memory search --scope both "<task or subsystem>"
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory search --scope both "<task or subsystem>"
 ```
 
 Record durable repo-specific lessons with:
 
 ```bash
-agent-memory add --scope project --type decision --title <title> --content <content>
-agent-memory add --scope project --type trap --title <title> --content <content>
-agent-memory add --scope project --type advice --title <title> --content <content>
-agent-memory add --scope project --type context --title <title> --content <content>
-agent-memory add --scope project --type reference --title <title> --content <content>
-agent-memory add --scope project --type plan --title <title> --content <content>
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory add --scope project --type decision --title <title> --content <content>
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory add --scope project --type trap --title <title> --content <content>
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory add --scope project --type advice --title <title> --content <content>
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory add --scope project --type context --title <title> --content <content>
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory add --scope project --type reference --title <title> --content <content>
 ```
 
-Use `agent-memory retrieve <key>`, `agent-memory update <key>`, and `agent-memory delete <key>` for memory CRUD.
+Plan work is card-backed. Create and update plan cards with `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan add` and `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan update`, not `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory add --type plan`.
+
+Use `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory retrieve <key>`, `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory update <key>`, and `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory delete <key>` for memory CRUD. Search before retrieve when the full vault-relative key is unknown.
+
+When an agent-memory command reports a commit or validation failure, or vault recovery is explicitly requested, dispatch one dedicated vault-maintenance subagent. It owns inspection, repair, validation, commit, and push of affected vault paths. Preserve unrelated dirty paths and continue normal path-scoped CRUD.
+
+Load the bundled recovery workflow with `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain skill vault-maintenance`.
 
 Move reusable lessons during maintenance with:
 
 ```bash
-agent-memory maintain move <key> --to global/advice
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain move <key> --to global/advice
 ```
 <!-- agent-memory:end -->
 

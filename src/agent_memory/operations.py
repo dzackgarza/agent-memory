@@ -27,6 +27,7 @@ from pydantic import BaseModel, ValidationError
 
 from agent_memory import iwe
 from agent_memory.cards.config import CardSystemConfig
+from agent_memory.compatibility import BOOTSTRAP_COMMAND, MANIFEST, CapabilityId
 from agent_memory.cards.dag import PLAN_DAG_FILENAME, render_dag
 from agent_memory.cards.factory import build_card_models
 from agent_memory.cards.loader import load_card_system_config
@@ -121,7 +122,7 @@ VAULT_GIT_USER_EMAIL = "agent-memory@localhost"
 ROOT_INDEX_ENTRIES: tuple[IndexEntry, ...] = (("Global", "global/index.md", "Global memory shared across projects."),)
 PROJECT_AGENT_STATE_DIRECTORIES: tuple[str, ...] = (".agents", ".hermes")
 BUNDLED_SKILL_NAMES: tuple[str, ...] = ("vault-maintenance",)
-VAULT_MAINTENANCE_SKILL_COMMAND = "agent-memory maintain skill vault-maintenance"
+VAULT_MAINTENANCE_SKILL_COMMAND = f"{BOOTSTRAP_COMMAND} maintain skill vault-maintenance"
 VAULT_MAINTENANCE_SKILL_HINT = (
     "\nDispatch a dedicated vault-maintenance subagent for this failure. "
     "It owns inspection, repair, validation, commit, and push of the affected vault paths; "
@@ -200,7 +201,7 @@ BASIC_DEPENDENCIES: tuple[DependencyCheck, ...] = (
     DependencyCheck(
         "git",
         ("git", "--version"),
-        "run `just setup` from the agent-memory checkout; manual install: install Git from your OS package manager.",
+        "install Git with your OS package manager before running agent-memory commands.",
     ),
     DependencyCheck(
         "rg",
@@ -236,9 +237,9 @@ class ProjectNotInitializedError(RuntimeError):
     """Raised when a project command runs before project memory setup is done."""
 
     GUIDANCE = (
-        "No project memory binding found. Run `agent-memory maintain init-global --vault "
-        "{default_vault}` once if the global vault does not exist, then run "
-        "`agent-memory init project --vault <path-to-global-vault>` from this repository."
+        "No project memory binding found. Run `"
+        f"{BOOTSTRAP_COMMAND} maintain init-global --vault {{default_vault}}` once if the global vault does not exist, then run "
+        f"`{BOOTSTRAP_COMMAND} init project --vault <path-to-global-vault>` from this repository."
     )
 
     def __init__(self, default_vault: Path) -> None:
@@ -254,8 +255,8 @@ class GlobalVaultNotInitializedError(RuntimeError):
     """
 
     GUIDANCE = (
-        "Global memory vault not found at {vault}. Run `agent-memory maintain init-global "
-        "--vault {vault}` once to create it, or set AGENT_MEMORY_VAULT to an existing "
+        "Global memory vault not found at {vault}. Run `"
+        f"{BOOTSTRAP_COMMAND} maintain init-global --vault {{vault}}` once to create it, or set AGENT_MEMORY_VAULT to an existing "
         "global vault."
     )
 
@@ -273,6 +274,20 @@ class CardFieldError(ValueError):
 
 class MemoryOperationError(ValueError):
     """Raised when a memory operation is syntactically valid but incomplete."""
+
+
+def bundled_skill_required_capabilities(name: str) -> tuple[CapabilityId, ...]:
+    _, frontmatter_text, _ = bundled_skill_text(name).split("---", 2)
+    document = yaml.safe_load(frontmatter_text)
+    assert isinstance(document, dict), f"bundled skill {name!r} must have YAML frontmatter"
+    declared = document.get("requires_capabilities", [])
+    assert isinstance(declared, list) and all(isinstance(capability, str) for capability in declared), (
+        f"bundled skill {name!r} requires_capabilities must be a list of strings"
+    )
+    capabilities = tuple(CapabilityId(capability) for capability in declared)
+    unsupported = set(capabilities).difference(MANIFEST.capabilities)
+    assert not unsupported, f"bundled skill {name!r} requires unsupported capabilities: {', '.join(capability.value for capability in unsupported)}"
+    return capabilities
 
 
 def bundled_skill_text(name: str) -> str:
@@ -640,7 +655,10 @@ def add_memory(
     cwd: Path,
 ) -> JsonObject:
     if memory_type is MemoryType.PLAN:
-        raise MemoryOperationError("plain plan memories are not supported; use agent-memory plan add so cards.yaml validates the task tree")
+        raise MemoryOperationError(
+            f"plain plan memories are not supported; use {BOOTSTRAP_COMMAND} "
+            "plan add so cards.yaml validates the task tree"
+        )
     config = config_for_memory_scope(scope, cwd)
     slug = memory_slug(title)
     directory = memory_directory(config, scope, memory_type)
@@ -1470,7 +1488,7 @@ def retrieve_memory(key: str, cwd: Path) -> str:
         raise AssertionError(
             "retrieve expects a full vault-relative key. "
             f"Could not resolve `{key}`. "
-            'Use `agent-memory search --scope both "<term>"` to discover keys, then retrieve a result such as '
+            f'Use `{BOOTSTRAP_COMMAND} search --scope both "<term>"` to discover keys, then retrieve a result such as '
             "`projects/<project-id>/decisions/parser-choice` or "
             "`projects/<project-id>/plans/features/FEATURE-ID/FEATURE-ID`."
         ) from exc
@@ -1895,7 +1913,7 @@ def sync_auto_status() -> JsonObject:
     assert service_exists == timer_exists, (
         "auto-sync systemd installation must contain both unit files; "
         f"service={paths.service} exists={service_exists}; timer={paths.timer} exists={timer_exists}; "
-        "run `agent-memory sync remove` and then `agent-memory sync install <seconds>`"
+        f"run `{BOOTSTRAP_COMMAND} sync remove` and then `{BOOTSTRAP_COMMAND} sync install <seconds>`"
     )
     assert not enabled or timer_exists, f"auto-sync timer cannot be enabled without an installed timer unit; timer={paths.timer}; link={paths.timer_wants}"
     status: JsonObject = {
@@ -2186,29 +2204,44 @@ def project_agent_state_records(git_root: Path, project_dir: Path) -> list[JsonV
 
 
 def agents_pointer_section(vault: Path, project_id: str) -> str:
-    add_examples = "".join(f"agent-memory add --scope project --type {memory_type.value} --title <title> --content <content>\n" for memory_type in WRITABLE_MEMORY_TYPES)
+    required_capability_checks = "".join(
+        f"{BOOTSTRAP_COMMAND} --version --format json --require-capability {capability.value}\n"
+        for capability in bundled_skill_required_capabilities("vault-maintenance")
+    )
+    add_examples = "".join(
+        f"{BOOTSTRAP_COMMAND} add --scope project --type {memory_type.value} --title <title> --content <content>\n"
+        for memory_type in WRITABLE_MEMORY_TYPES
+    )
     return (
         f"{AGENTS_SECTION_START}\n"
         "# Agent memory\n\n"
         f"This repository uses the central agent memory vault at `{vault}`.\n\n"
         f"Project memory key: `projects/{project_id}/index`.\n\n"
         "Repository `.agents` and `.hermes` paths are symlinks to the same vault-owned project directory.\n\n"
+        "Run agent-memory through this command prefix:\n\n"
+        "```bash\n"
+        f"{BOOTSTRAP_COMMAND}\n"
+        "```\n\n"
+        "Before normal memory work, preflight shipped guidance requirements:\n\n"
+        "```bash\n"
+        f"{BOOTSTRAP_COMMAND} --version --format json\n"
+        f"{required_capability_checks}"
+        "```\n\n"
         "Before changing architecture, search both project and global memory:\n\n"
         "```bash\n"
-        'agent-memory search --scope both "<task or subsystem>"\n'
+        f'{BOOTSTRAP_COMMAND} search --scope both "<task or subsystem>"\n'
         "```\n\n"
         "Record durable repo-specific lessons with:\n\n"
         "```bash\n"
         f"{add_examples}"
         "```\n\n"
-        "Plan work is card-backed. Create and update plan cards with `agent-memory plan add` and `agent-memory plan update`, not `agent-memory add --type plan`.\n\n"
-        "Use `agent-memory retrieve <key>`, `agent-memory update <key>`, and `agent-memory delete <key>` for memory CRUD.\n\n"
-        "The vault should be committed at all times. Treat staged or unstaged vault changes as an ephemeral error state. "
-        f"Before normal memory work resumes, load the bundled vault-maintenance skill with `{VAULT_MAINTENANCE_SKILL_COMMAND}` "
-        "and follow its referenced check, repair, and commit workflows.\n\n"
+        f"Plan work is card-backed. Create and update plan cards with `{BOOTSTRAP_COMMAND} plan add` and `{BOOTSTRAP_COMMAND} plan update`, not `{BOOTSTRAP_COMMAND} add --type plan`.\n\n"
+        f"Use `{BOOTSTRAP_COMMAND} retrieve <key>`, `{BOOTSTRAP_COMMAND} update <key>`, and `{BOOTSTRAP_COMMAND} delete <key>` for memory CRUD. Search before retrieve when the full vault-relative key is unknown.\n\n"
+        "When an agent-memory command reports a commit or validation failure, or vault recovery is explicitly requested, dispatch one dedicated vault-maintenance subagent. It owns inspection, repair, validation, commit, and push of affected vault paths. Preserve unrelated dirty paths and continue normal path-scoped CRUD.\n\n"
+        f"Load the bundled recovery workflow with `{VAULT_MAINTENANCE_SKILL_COMMAND}`.\n\n"
         "Move reusable lessons during maintenance with:\n\n"
         "```bash\n"
-        "agent-memory maintain move <key> --to global/advice\n"
+        f"{BOOTSTRAP_COMMAND} maintain move <key> --to global/advice\n"
         "```\n"
         f"{AGENTS_SECTION_END}\n"
     )
@@ -4128,7 +4161,7 @@ def add_card(
     empty_set: Sequence[str] | None = None,
 ) -> JsonObject:
     if type_name == QUEUE_CARD_TYPE:
-        raise MemoryOperationError("queue-item cards are global queue records; use `agent-memory queue add`")
+        raise MemoryOperationError(f"queue-item cards are global queue records; use `{BOOTSTRAP_COMMAND} queue add`")
     config = load_project_config(cwd)
     cards_config, models = load_card_system(config)
     fields = parse_card_fields(cards_config, type_name, assignments, empty_set=empty_set)

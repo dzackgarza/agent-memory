@@ -11,14 +11,18 @@ ZK_VERSION := "v0.15.5"
 ZK_ASSET := "zk-" + ZK_VERSION + "-linux-amd64.tar.gz"
 LOCAL_BIN := env_var("HOME") / ".local/bin"
 
-install: _install-agent-memory _install-ripgrep _install-zk _install-probe _verify-toolchain
+# Provision an optional editable developer console
+install: _provision-runtime-tools _install-agent-memory _verify-developer-toolchain
 
-setup: install
+# Initialize the global vault through the released command
+setup: _provision-runtime-tools
     #!/usr/bin/env bash
     set -euo pipefail
+    gum --version
+    uvx --version
     vault="$(gum input --prompt 'Global memory vault: ' --value "$HOME/.agent-memory-vault")"
     : "${vault:?Global memory vault path is required}"
-    agent-memory maintain init-global --vault "$vault"
+    uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain init-global --vault "$vault"
 
 # Run commit-tier Python QC through the central implementation.
 test-commit:
@@ -43,6 +47,9 @@ ambient:
     #!/usr/bin/env bash
     set -euo pipefail
     direnv exec "{{ justfile_directory() }}" just -f "$HOME/ai-review-ci/justfiles/qc-tooling.just" -d "{{ justfile_directory() }}" ambient
+
+[private]
+_provision-runtime-tools: _install-ripgrep _install-zk _install-probe _verify-runtime-toolchain
 
 [private]
 _install-agent-memory:
@@ -102,17 +109,25 @@ _install-probe:
     npx -y @probelabs/probe@latest --version
 
 [private]
-_verify-toolchain:
+_verify-runtime-toolchain:
     #!/usr/bin/env bash
     set -euo pipefail
-    test -x "$(uv tool dir --bin)/agent-memory"
-    test -x "{{ LOCAL_BIN }}/zk"
-    uv --version
+    if ! command -v git >/dev/null; then
+        printf 'ERROR: Git is an OS prerequisite; install it with your OS package manager before running just setup.\n' >&2
+        exit 1
+    fi
     git --version
+    uv --version
     gum --version
     cargo --version
     rg --version
     npx --version
     "{{ LOCAL_BIN }}/zk" --version
     npx -y @probelabs/probe@latest --version
+
+[private]
+_verify-developer-toolchain: _verify-runtime-toolchain
+    #!/usr/bin/env bash
+    set -euo pipefail
+    test -x "$(uv tool dir --bin)/agent-memory"
     "$(uv tool dir --bin)/agent-memory" --help >/dev/null

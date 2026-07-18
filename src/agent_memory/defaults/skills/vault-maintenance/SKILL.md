@@ -1,6 +1,7 @@
 ---
 name: vault-maintenance
 description: Use when an agent-memory command has a commit or validation failure, the vault is malformed, or the user explicitly requests vault recovery. Do not trigger on unrelated dirty paths.
+requires_capabilities: [inspect-paths-kind-v2]
 ---
 
 # Vault Maintenance
@@ -8,7 +9,7 @@ description: Use when an agent-memory command has a commit or validation failure
 Use this workflow only after:
 
 - an `agent-memory` command reports a commit failure;
-- `agent-memory doctor` or `agent-memory plan validate` reports a vault problem; or
+- `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory doctor` or `uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan validate` reports a vault problem; or
 - the user explicitly requests vault repair.
 
 ## Dispatch

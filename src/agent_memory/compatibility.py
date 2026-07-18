@@ -112,13 +112,13 @@ def classify_invocation(arguments: list[str]) -> Invocation:
         return HelpInvocation()
     if len(arguments) == 3 and arguments[:2] == ["retrieve", "-k"]:
         return LegacyInvocation(
-            f"legacy command 'agent-memory retrieve -k {arguments[2]}'; use 'agent-memory retrieve {arguments[2]}'."
+            f"legacy command 'agent-memory retrieve -k {arguments[2]}'; use '{BOOTSTRAP_COMMAND} retrieve {arguments[2]}'."
         )
     if arguments[:2] == ["plan", "list"]:
-        return LegacyInvocation("legacy command 'agent-memory plan list'; use 'agent-memory list --type plan'.")
+        return LegacyInvocation(f"legacy command 'agent-memory plan list'; use '{BOOTSTRAP_COMMAND} list --type plan'.")
     if arguments[:2] == ["inspect", "paths"] and "--kind" not in arguments:
         return LegacyInvocation(
-            "inspect paths requires --kind; use 'agent-memory inspect paths --scope both --kind all --format json'."
+            f"inspect paths requires --kind; use '{BOOTSTRAP_COMMAND} inspect paths --scope both --kind all --format json'."
         )
     return OperationalInvocation(arguments)
 

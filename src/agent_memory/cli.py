@@ -11,6 +11,7 @@ from cyclopts import App, Parameter
 from pydantic import ValidationError
 
 from agent_memory.cards.config import CardSystemConfig, CardTypeSpec
+from agent_memory.compatibility import BOOTSTRAP_COMMAND
 from agent_memory.cards.loader import CardConfigError, load_card_system_config
 from agent_memory.cards.storage import CardLookupError, CardPlacementError
 from agent_memory.models import (
@@ -139,7 +140,13 @@ def init_project_command(
 def add_command(
     *,
     scope: Annotated[MemoryScope, Parameter(help="Memory scope: project or global.")],
-    memory_type: Annotated[MemoryType, Parameter(name="type", help="Memory type directory to write into. Plain plan memories are rejected; use agent-memory plan add.")],
+    memory_type: Annotated[
+        MemoryType,
+        Parameter(
+            name="type",
+            help=f"Memory type directory to write into. Plain plan memories are rejected; use {BOOTSTRAP_COMMAND} plan add.",
+        ),
+    ],
     title: Annotated[str, Parameter(help="Memory title. The key is generated from this title.")],
     content: Annotated[str, Parameter(help="Markdown body content to store under the title.")],
 ) -> None:
@@ -827,7 +834,7 @@ def field_help(config: CardSystemConfig, card_type_name: str, field_name: str, f
     return f"{field_name} ({field_type})"
 
 
-CARD_HELP_PROVENANCE = "This help reflects the packaged schema. Use `agent-memory inspect schema --format json` for the active schema."
+CARD_HELP_PROVENANCE = f"This help reflects the packaged schema. Use `{BOOTSTRAP_COMMAND} inspect schema --format json` for the active schema."
 
 
 def card_add_help_text(config: CardSystemConfig) -> str:
@@ -871,8 +878,8 @@ def build_cli(config: CardSystemConfig | None = None) -> App:
         name="agent-memory",
         help=(
             "Memory database CLI for global and project Markdown vaults. "
-            "Use `agent-memory maintain init-global --vault <path>` once, "
-            "`agent-memory init project --vault <path>` per repository, then `add`, `search`, "
+            f"Use `{BOOTSTRAP_COMMAND} maintain init-global --vault <path>` once, "
+            f"`{BOOTSTRAP_COMMAND} init project --vault <path>` per repository, then `add`, `search`, "
             "`inspect`, `retrieve`, `update`, `delete`, and `plan` during normal agent work."
         ),
     )

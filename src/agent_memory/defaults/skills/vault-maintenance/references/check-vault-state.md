@@ -5,7 +5,7 @@ Use this only after a concrete recovery trigger: an `agent-memory` commit or val
 1. Identify the vault path from the current repository:
 
    ```bash
-   agent-memory inspect paths --scope both --format json
+   uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect paths --scope both --kind all --format json
    ```
 
 2. Inspect Git state to identify paths involved in the observed failure:
@@ -26,8 +26,8 @@ Use this only after a concrete recovery trigger: an `agent-memory` commit or val
 4. Run the repository-owned vault checks:
 
    ```bash
-   agent-memory doctor
-   agent-memory plan validate
+   uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory doctor
+   uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan validate
    ```
 
 Report the affected paths and failing command to the parent after inspection. Preserve unrelated paths; they do not block normal memory work.
