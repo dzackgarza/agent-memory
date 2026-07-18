@@ -1,203 +1,177 @@
 # agent-memory
 
-`agent-memory` is a global and project-scoped Markdown memory database for agents.
-It stores memories and vault-backed plan cards as plain files in an IWE-backed vault and exposes a small CLI for normal agent work: create, retrieve, update, delete, search, inspect, and plan-card lifecycle operations.
+`agent-memory` is a global and project-scoped Markdown memory database for agents. It stores memories and vault-backed plan cards as plain files in an IWE-backed vault and provides CLI operations for creation, retrieval, updates, deletion, search, inspection, and plan-card lifecycle work.
 
-## Install And Setup
+## Execution Contract
 
-Install the CLI globally from this checkout:
+Run every `agent-memory` command through this prefix:
 
 ```bash
-just install
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory
 ```
 
-This installs `agent-memory` as an editable global `uv` tool and provisions the command-line tools that the app invokes:
+Use static inspection before operational work when shipped guidance declares a capability:
 
-- `iwe` through the documented Cargo installer when absent
-- `rg` through Cargo when absent
-- `zk` `v0.15.5` into `~/.local/bin`
-- Probe through `npx -y @probelabs/probe@latest`
+```bash
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory --help
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory --version --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory --version --format json --require-capability inspect-paths-kind-v2
+```
 
-Run the first-time setup prompt for the global vault:
+The version commands report identical manifests when invoked for the same package revision. They do not require a vault, project binding, or optional runtime tools.
+
+## Setup
+
+`just setup` provisions the required runtime tools (`rg`, `zk`, and Probe), prompts for the global vault path, and initializes it through the canonical released command. Git is an OS prerequisite; install it with your OS package manager before setup:
 
 ```bash
 just setup
 ```
 
-`just setup` runs `just install`, prompts for the global vault path with `gum`, and runs:
+`just install` is an optional developer setup endpoint. It provisions the same runtime tools and installs the editable `agent-memory` console for checkout development:
 
 ```bash
-agent-memory maintain init-global --vault <vault>
+just install
 ```
 
-Bind a repository to that vault:
+Bind a repository to the vault:
 
 ```bash
-agent-memory init project --vault <vault>
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory init project --vault <vault>
 ```
 
-This registers the project in the vault's `_meta/projects.toml`, adds an `AGENTS.md` pointer to the project memory key, and symlinks the repository `.agents` and `.hermes` paths to the same vault-owned project directory.
-Existing local `.agents` or `.hermes` contents are merged into that vault-owned project directory during initialization.
-The project id is derived from the GitHub origin remote when available and from the git root folder name otherwise; use `--project-id <name>` only when that derived name should be overridden.
+This registers the project in the vault's `_meta/projects.toml`, adds an `AGENTS.md` pointer to the project memory key, and symlinks the repository `.agents` and `.hermes` paths to the vault-owned project directory. Existing local `.agents` or `.hermes` contents are merged during initialization. The project id derives from the GitHub origin remote when available and from the git root folder name otherwise; use `--project-id <name>` only to override that value.
 
-### Global operations from an unbound directory
+### Global Operations from an Unbound Directory
 
-Global-scope operations (`add --scope global`, `search --scope global`, and `doctor`) do not require the current directory to be a bound repository.
-Inside a bound repository they use that repository's configured vault for every scope.
-From an unbound directory they resolve the global vault from the `AGENT_MEMORY_VAULT` environment variable, falling back to the shipped default (`~/.agent-memory-vault`) when it is unset:
+Global-scope operations (`add --scope global`, `search --scope global`, and `doctor`) do not require a bound repository. Inside a bound repository, every scope uses that repository's configured vault. From an unbound directory, global operations resolve the vault from `AGENT_MEMORY_VAULT`, then use `~/.agent-memory-vault` when it is unset:
 
 ```bash
-export AGENT_MEMORY_VAULT=/path/to/global-vault   # optional; defaults to ~/.agent-memory-vault
-agent-memory add --scope global --type advice --title "Cross-repo lesson" --content "..."
+export AGENT_MEMORY_VAULT=/path/to/global-vault
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory add --scope global --type advice --title "Cross-repo lesson" --content "..."
 ```
 
-`project` and `both` scopes still require a bound repository, since both reaches project memory.
+`project` and `both` scopes require a bound repository.
 
 ## Normal Workflow
 
 Create a memory:
 
 ```bash
-agent-memory add --scope project --type decision --title "Parser choice" --content "Use the existing parser boundary."
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory add --scope project --type decision --title "Parser choice" --content "Use the existing parser boundary."
 ```
 
 Memory types are `decision`, `trap`, `advice`, `context`, `reference`, and `plan`.
 
-Retrieve a memory:
+Search before retrieving an unknown key:
 
 ```bash
-agent-memory retrieve projects/<project-id>/decisions/parser-choice
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory search --scope both "parser"
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory retrieve projects/<project-id>/decisions/parser-choice
 ```
 
-`retrieve` expects a full vault-relative key.
-Use `agent-memory search --scope both "<term>"` to discover keys first; basename or slug fragments such as `parser-choice` are not a supported `retrieve` contract.
-
-Update a memory:
+`retrieve`, `update`, and `delete` require a full vault-relative key:
 
 ```bash
-agent-memory update projects/<project-id>/decisions/parser-choice --content "Updated Markdown body."
-```
-
-Delete a memory:
-
-```bash
-agent-memory delete projects/<project-id>/decisions/parser-choice
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory update projects/<project-id>/decisions/parser-choice --content "Updated Markdown body."
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory delete projects/<project-id>/decisions/parser-choice
 ```
 
 Validate the current repository setup:
 
 ```bash
-agent-memory doctor
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory doctor
 ```
 
 ## Plan Cards
 
-Project plan cards live in the same vault under `projects/<project-id>/plans/`. Card definitions generate their own CLI groups, so `feature add`, `plan add`, `phase add`, and `task add` all route through the same card creation engine.
-`plan` is a configured card type with plan-specific extras such as validation and DAG rendering, not a separate memory-note write path.
-
-Create plan cards in the vault:
+Project plan cards live under `projects/<project-id>/plans/`. Card definitions generate their CLI groups, so `feature add`, `plan add`, `phase add`, and `task add` use the same card creation engine. `plan` is a configured card type with validation and DAG rendering; it is not a memory-note write path.
 
 ```bash
-agent-memory feature add FEATURE-DEMO --set title=Demo --set status=in-progress --set description="Plan card in the vault" --set plans=[[PLAN-DEMO]]
-agent-memory plan add PLAN-DEMO --parent FEATURE-DEMO --set title=Plan --set status=in-progress --set parents=[[FEATURE-DEMO]] --set successCriteria=ships --set tasks=[[TASK-DEMO]] --set tags=FEATURE-DEMO
-agent-memory phase add PHASE-DEMO --parent PLAN-DEMO --set title=Phase --set status=in-progress --set parents=[[PLAN-DEMO]] --set successCriteria=phase-ships --set tasks=[[TASK-DEMO]] --set tags=FEATURE-DEMO --set tags=PLAN-DEMO
-agent-memory task add TASK-DEMO --parent PHASE-DEMO --set title=Task --set status=in-progress --set parents=[[PHASE-DEMO]] --set successCriteria=task-ships --set tags=FEATURE-DEMO --set tags=PLAN-DEMO --set tags=PHASE-DEMO
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory feature add FEATURE-DEMO --set title=Demo --set status=in-progress --set description="Plan card in the vault" --set plans=[[PLAN-DEMO]]
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan add PLAN-DEMO --parent FEATURE-DEMO --set title=Plan --set status=in-progress --set parents=[[FEATURE-DEMO]] --set successCriteria=ships --set tasks=[[TASK-DEMO]] --set tags=FEATURE-DEMO
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory phase add PHASE-DEMO --parent PLAN-DEMO --set title=Phase --set status=in-progress --set parents=[[PLAN-DEMO]] --set successCriteria=phase-ships --set tasks=[[TASK-DEMO]] --set tags=FEATURE-DEMO --set tags=PLAN-DEMO
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory task add TASK-DEMO --parent PHASE-DEMO --set title=Task --set status=in-progress --set parents=[[PHASE-DEMO]] --set successCriteria=task-ships --set tags=FEATURE-DEMO --set tags=PLAN-DEMO --set tags=PHASE-DEMO
 ```
 
 Validate and render the shared DAG:
 
 ```bash
-agent-memory plan validate
-agent-memory plan dag
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan validate
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan dag
 ```
 
-Migrate an existing in-repo card tree into the vault:
+Migrate an existing card tree into the vault:
 
 ```bash
-agent-memory plan migrate --from .agents/plans
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan migrate --from .agents/plans
 ```
 
 Search and retrieve plan cards through the same vault-key surface:
 
 ```bash
-agent-memory search --scope project "plan card"
-agent-memory retrieve projects/<project-id>/plans/features/FEATURE-DEMO/FEATURE-DEMO
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory search --scope project "plan card"
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory retrieve projects/<project-id>/plans/features/FEATURE-DEMO/FEATURE-DEMO
 ```
 
-`plan validate` and `plan dag` load every registered project plans root from the vault metadata, so cross-project `dependsOn` references are validated and rendered from one shared graph.
+`plan validate` and `plan dag` load every registered project plans root from vault metadata, so cross-project `dependsOn` references are validated and rendered from one shared graph.
 
 ## Search
 
-Use default search when an agent needs context and does not know which search mode is best:
+Default search returns JSON with deduped results and separate key/title, exact-content, fuzzy-content, and ranked-content matches. Use explicit modes when required:
 
 ```bash
-agent-memory search --scope both "parser"
-```
-
-Default search returns JSON with deduped `results` and separate sections for key/title, exact content, fuzzy content, and ranked content matches.
-
-Use explicit search modes when needed:
-
-```bash
-agent-memory search keys --scope project "parser"
-agent-memory search content --scope both --mode exact "literal text"
-agent-memory search content --scope both --mode fuzzy "approximate topic"
-agent-memory search content --scope both --mode ranked "semantic context"
-agent-memory search metadata --scope project --type decision --tag project --created-after 2026-06-13T00:00:00+00:00
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory search keys --scope project "parser"
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory search content --scope both --mode exact "literal text"
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory search content --scope both --mode fuzzy "approximate topic"
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory search content --scope both --mode ranked "semantic context"
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory search metadata --scope project --type decision --tag project --created-after 2026-06-13T00:00:00+00:00
 ```
 
 ## Inspect
 
-Use `inspect` when an agent needs to understand a large vault without mutating it:
+`inspect` is read-only. Use it for navigation, schema discovery, path enumeration, graph traversal, outline extraction, recency filtering, and graph export:
 
 ```bash
-agent-memory inspect overview --scope both --format json
-agent-memory inspect schema --format json
-agent-memory inspect paths --scope project --kind notes --format json
-agent-memory inspect tree --scope project --depth 2 --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect overview --scope both --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect schema --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect paths --scope project --kind notes --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect tree --scope project --depth 2 --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect links projects/<project-id>/decisions/parser-choice --direction parents --depth 1 --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect outline projects/<project-id>/decisions/parser-choice --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect recent --scope both --since 2026-06-13T00:00:00+00:00 --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect stats --scope both --by type --format json
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory inspect export --scope project --profile map --format graph-json
 ```
-
-Use targeted inspect commands after a search result or known key:
-
-```bash
-agent-memory inspect links projects/<project-id>/decisions/parser-choice --direction parents --depth 1 --format json
-agent-memory inspect outline projects/<project-id>/decisions/parser-choice --format json
-agent-memory inspect recent --scope both --since 2026-06-13T00:00:00+00:00 --format json
-agent-memory inspect stats --scope both --by type --format json
-agent-memory inspect export --scope project --profile map --format graph-json
-```
-
-`inspect` is read-only.
-Use it for navigation, schema discovery, path enumeration, graph traversal, outline extraction, recency filtering, and graph export.
-Maintenance commands remain under `maintain`.
 
 ## Maintenance
 
-Maintenance commands are intentionally separate from normal agent CRUD/search work:
+Maintenance commands are separate from normal CRUD and search work:
 
 ```bash
-agent-memory maintain init-global --vault <vault>
-agent-memory maintain skill vault-maintenance
-agent-memory maintain move <key> --to global/traps
-agent-memory maintain split <key> --section "Section Title"
-agent-memory maintain merge <key> --reference <other-key>
-agent-memory maintain squash <key> --depth 3
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain init-global --vault <vault>
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain skill vault-maintenance
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain move <key> --to global/traps
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain split <key> --section "Section Title"
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain merge <key> --reference <other-key>
+uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory maintain squash <key> --depth 3
 ```
 
-When an `agent-memory` command has a real commit or validation failure, or vault recovery is explicitly requested, dispatch a dedicated `vault-maintenance` subagent. It owns inspection, repair, validation, commit, and push of affected vault paths while the parent task continues unrelated work. A dirty worktree alone neither triggers maintenance nor blocks path-scoped memory CRUD; preserve unrelated changes.
+When an `agent-memory` command has a commit or validation failure, or vault recovery is explicitly requested, dispatch a dedicated `vault-maintenance` subagent. It owns inspection, repair, validation, commit, and push of affected vault paths while the parent continues unrelated work. A dirty worktree neither triggers maintenance nor blocks path-scoped memory CRUD; preserve unrelated changes.
 
 ## Dependencies
 
 Runtime tools:
 
 - `git`
-- `iwe`
 - `rg`
 - `npx`
 - `@probelabs/probe`
 - `zk`
 
-Setup and installation tools:
+IWE is an in-process implementation dependency and library-provenance component. It is not a user-installed executable.
+
+Setup tools:
 
 - `uv`
 - `cargo`

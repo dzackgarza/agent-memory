@@ -21,6 +21,7 @@ import pytest
 import yaml
 
 from agent_memory.cards import load_card_system_config
+from agent_memory.compatibility import BOOTSTRAP_COMMAND
 from agent_memory.cli import app as agent_memory_app
 from agent_memory.cli import main as cli_main
 from agent_memory.models import InspectOutputFormat, MemoryType, ProjectConfig
@@ -32,6 +33,7 @@ from agent_memory.operations import (
     ProjectNotInitializedError,
     VaultCommitError,
     basic_doctor,
+    bundled_skill_required_capabilities,
     check_dependency,
     inspect_schema,
     merge_probe_payloads,
@@ -51,6 +53,16 @@ def just_value(name: str) -> str:
         text=True,
         capture_output=True,
     ).stdout.strip()
+
+
+def just_dry_run(recipe: str) -> str:
+    result = subprocess.run(
+        ["just", "--justfile", str(PROJECT_ROOT / "justfile"), "--dry-run", recipe],
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    return result.stdout + result.stderr
 
 
 ZK_VERSION = just_value("ZK_VERSION")
@@ -750,6 +762,22 @@ def test_module_entrypoint_initializes_iwe_backed_vault(tmp_path: Path) -> None:
     assert "* [References](references/index.md) - Global reference memories." in global_index
 
 
+def test_setup_and_install_share_runtime_toolchain_without_bare_console() -> None:
+    setup = just_dry_run("setup")
+    install = just_dry_run("install")
+
+    for command in (
+        "cargo install --force ripgrep",
+        'gh release download "v0.15.5" --repo zk-org/zk',
+        "npx -y @probelabs/probe@latest --version",
+    ):
+        assert command in setup
+        assert command in install
+    assert "uv tool install --force --editable" not in setup
+    assert f"{BOOTSTRAP_COMMAND} maintain init-global" in setup
+    assert "uv tool install --force --editable" in install
+
+
 def test_project_initialization_writes_config_indexes_and_agent_pointer(tmp_path: Path) -> None:
     workspace = initialized_workspace(tmp_path)
 
@@ -760,14 +788,20 @@ def test_project_initialization_writes_config_indexes_and_agent_pointer(tmp_path
     agents_pointer = (workspace.repo / "AGENTS.md").read_text()
     assert f"This repository uses the central agent memory vault at `{workspace.vault}`." in agents_pointer
     assert f"Project memory key: `projects/{workspace.project_id}/index`." in agents_pointer
-    assert 'agent-memory search --scope both "<task or subsystem>"' in agents_pointer
-    assert "agent-memory maintain skill vault-maintenance" in agents_pointer
-    assert "ephemeral error state" in agents_pointer
-    pointer_add_types = re.findall(r"agent-memory add --scope project --type (\S+) ", agents_pointer)
+    assert f'{BOOTSTRAP_COMMAND} search --scope both "<task or subsystem>"' in agents_pointer
+    required_capabilities = bundled_skill_required_capabilities("vault-maintenance")
+    for capability in required_capabilities:
+        assert f"{BOOTSTRAP_COMMAND} --version --format json --require-capability {capability.value}" in agents_pointer
+    assert f"{BOOTSTRAP_COMMAND} maintain skill vault-maintenance" in agents_pointer
+    assert "commit or validation failure" in agents_pointer
+    pointer_add_types = re.findall(
+        re.escape(f"{BOOTSTRAP_COMMAND} add --scope project --type ") + r"(\S+) ",
+        agents_pointer,
+    )
     assert pointer_add_types, "agent pointer must demonstrate agent-memory add invocations"
     assert [MemoryType(token) for token in pointer_add_types] == [memory_type for memory_type in MemoryType if memory_type is not MemoryType.PLAN]
-    assert "agent-memory add --scope project --type plan" not in agents_pointer
-    assert "agent-memory plan add" in agents_pointer
+    assert f"{BOOTSTRAP_COMMAND} add --scope project --type plan" not in agents_pointer
+    assert f"{BOOTSTRAP_COMMAND} plan add" in agents_pointer
 
     project_index_path = workspace.vault / "projects" / workspace.project_id / "index.md"
     project_index = project_index_path.read_text()
@@ -1023,7 +1057,7 @@ def test_project_memory_crud_and_search_cross_real_scopes(tmp_path: Path) -> Non
     assert "retrieve expects a full vault-relative key" in basename_miss.stderr
     assert "projects/<project-id>/decisions/parser-choice" in basename_miss.stderr
     assert "projects/<project-id>/plans/features/FEATURE-ID/FEATURE-ID" in basename_miss.stderr
-    assert "agent-memory search --scope both" in basename_miss.stderr
+    assert f"{BOOTSTRAP_COMMAND} search --scope both" in basename_miss.stderr
 
     deleted = parse_json_stdout(run_agent_memory(workspace.repo, "delete", str(global_note["key"])))
     assert deleted["deleted"] == global_key
@@ -1048,7 +1082,7 @@ def test_generic_add_refuses_plain_plan_memory(tmp_path: Path) -> None:
     )
 
     assert result.returncode != 0
-    assert "agent-memory plan add" in result.stderr
+    assert f"{BOOTSTRAP_COMMAND} plan add" in result.stderr
     assert "Traceback" not in result.stderr
     plain_plan = workspace.vault / "projects" / workspace.project_id / "plans" / "tree-less-plan.md"
     assert not plain_plan.exists()
@@ -1987,7 +2021,7 @@ def test_project_commands_without_config_fail_with_first_time_setup_guidance(
 
     assert result.returncode != 0
     assert "No project memory binding found" in result.stderr
-    assert "agent-memory init project --vault" in result.stderr
+    assert f"{BOOTSTRAP_COMMAND} init project --vault" in result.stderr
     assert "ProjectNotInitializedError" not in result.stderr
     assert "Traceback" not in result.stderr
 
@@ -2007,7 +2041,7 @@ def test_startup_doctor_gate_reports_missing_dependency_before_command_logic(
 
     assert result.returncode != 0
     assert "Missing required dependency: git" in result.stderr
-    assert "Install instructions: run `just setup` from the agent-memory checkout" in result.stderr
+    assert "Install instructions: install Git with your OS package manager" in result.stderr
     assert "DependencyError" not in result.stderr
     assert "Traceback" not in result.stderr
 
@@ -2043,7 +2077,7 @@ def test_load_project_config_raises_project_not_initialized(tmp_path: Path) -> N
         operations_load_project_config(repo)
     message = str(excinfo.value)
     assert "No project memory binding found" in message
-    assert "agent-memory init project --vault" in message
+    assert f"{BOOTSTRAP_COMMAND} init project --vault" in message
 
 
 def test_check_dependency_raises_for_missing_binary(tmp_path: Path) -> None:
@@ -3946,7 +3980,7 @@ def test_queue_item_cannot_be_added_through_project_card_command(tmp_path: Path)
     )
 
     stderr = assert_structured_cli_error(result)
-    assert "agent-memory queue add" in stderr
+    assert f"{BOOTSTRAP_COMMAND} queue add" in stderr
     assert list(workspace.vault.rglob("QUEUE-LOCAL.md")) == []
 
 
@@ -4057,7 +4091,7 @@ def test_atomic_add_rollback_on_commit_failure(tmp_path: Path) -> None:
         )
     assert "Vault commit failed" in str(exc_info.value)
     assert "gpg" in str(exc_info.value).lower() or "signing" in str(exc_info.value).lower()
-    assert "agent-memory maintain skill vault-maintenance" in str(exc_info.value)
+    assert f"{BOOTSTRAP_COMMAND} maintain skill vault-maintenance" in str(exc_info.value)
 
     # Note file should not exist
     note_path = workspace.vault / "global" / "traps" / "failing-commit-memory.md"

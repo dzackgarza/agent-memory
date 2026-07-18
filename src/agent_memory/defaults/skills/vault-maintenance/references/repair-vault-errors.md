@@ -15,7 +15,7 @@ The dispatched vault-maintenance subagent repairs only after a concrete recovery
 3. Fix malformed plan cards in the card file itself, then rerun:
 
    ```bash
-   agent-memory plan validate
+   uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan validate
    ```
 
 4. Regenerate indexes or DAG artifacts only through the owning command when one exists.

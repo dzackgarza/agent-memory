@@ -8,10 +8,11 @@ from pathlib import Path
 import pytest
 import yaml
 
+from agent_memory.compatibility import BOOTSTRAP_COMMAND
+
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 REQUIRED_CAPABILITY = "inspect-paths-kind-v2"
-BOOTSTRAP_COMMAND = "uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory"
 
 
 @pytest.fixture(scope="module")
@@ -110,7 +111,7 @@ def test_installed_console_schema_derived_help_declares_provenance(
     empty_path.mkdir()
     environment = isolated_environment(tmp_path, empty_path)
     provenance = "This help reflects the packaged schema."
-    active_schema_route = "agent-memory inspect schema --format json"
+    active_schema_route = f"{BOOTSTRAP_COMMAND} inspect schema --format json"
 
     generic_help = run_console(installed_console, cwd, "card", "add", "--help", environment=environment)
     generated_help = run_console(installed_console, cwd, "plan", "add", "--help", environment=environment)
@@ -255,15 +256,15 @@ def test_installed_console_rejects_unavailable_capability_before_operational_dis
     [
         (
             ("retrieve", "-k", "onboarding"),
-            "Error: legacy command 'agent-memory retrieve -k onboarding'; use 'agent-memory retrieve onboarding'.\n",
+            f"Error: legacy command 'agent-memory retrieve -k onboarding'; use '{BOOTSTRAP_COMMAND} retrieve onboarding'.\n",
         ),
         (
             ("plan", "list"),
-            "Error: legacy command 'agent-memory plan list'; use 'agent-memory list --type plan'.\n",
+            f"Error: legacy command 'agent-memory plan list'; use '{BOOTSTRAP_COMMAND} list --type plan'.\n",
         ),
         (
             ("inspect", "paths", "--scope", "both", "--format", "json"),
-            "Error: inspect paths requires --kind; use 'agent-memory inspect paths --scope both --kind all --format json'.\n",
+            f"Error: inspect paths requires --kind; use '{BOOTSTRAP_COMMAND} inspect paths --scope both --kind all --format json'.\n",
         ),
     ],
 )

@@ -5,8 +5,8 @@ The dispatched subagent's recovery end state is a validated, pushed commit for t
 1. Re-run the checks that match the recovered surfaces:
 
    ```bash
-   agent-memory doctor
-   agent-memory plan validate
+   uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory doctor
+   uvx --python 3.14 --from git+https://github.com/dzackgarza/agent-memory agent-memory plan validate
    ```
 
 2. Stage only the validated recovery paths:
