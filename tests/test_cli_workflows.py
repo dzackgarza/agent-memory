@@ -4142,7 +4142,7 @@ def test_init_project_idempotent_when_vault_dir_exists(tmp_path: Path) -> None:
     run_agent_memory(git_repo.path, "init", "project", "--vault", str(vault))
 
 
-def test_generated_plan_add_help_uses_project_plan_card_schema(tmp_path: Path) -> None:
+def test_generated_plan_add_uses_project_plan_card_schema_for_operation(tmp_path: Path) -> None:
     workspace = initialized_workspace(tmp_path)
     cards_path = workspace.vault / "projects" / workspace.project_id / "_meta" / "cards.yaml"
     cards_path.parent.mkdir(parents=True)
@@ -4180,11 +4180,42 @@ card_types:
 """,
         encoding="utf-8",
     )
+    plan_path = workspace.vault / "projects" / workspace.project_id / "plans" / "PLAN-CUSTOM" / "PLAN-CUSTOM.md"
 
-    help_result = run_agent_memory_subprocess(workspace.repo, "plan", "add", "--help")
-    assert help_result.returncode == 0
-    assert "checkpoint" in help_result.stdout
-    assert "successCriteria" not in help_result.stdout
+    missing_checkpoint = run_agent_memory_subprocess(
+        workspace.repo,
+        "plan",
+        "add",
+        "PLAN-CUSTOM",
+        "--set",
+        "title=Custom plan",
+        "--set",
+        "status=open",
+    )
+
+    assert missing_checkpoint.returncode != 0
+    assert "checkpoint" in missing_checkpoint.stderr
+    assert not plan_path.exists()
+
+    run_agent_memory(
+        workspace.repo,
+        "plan",
+        "add",
+        "PLAN-CUSTOM",
+        "--set",
+        "title=Custom plan",
+        "--set",
+        "status=open",
+        "--set",
+        "checkpoint=verify",
+    )
+
+    assert frontmatter(plan_path) == {
+        "id": "PLAN-CUSTOM",
+        "title": "Custom plan",
+        "status": "open",
+        "checkpoint": "verify",
+    }
 
 
 def test_plan_add_help_and_validation_errors(tmp_path: Path) -> None:
