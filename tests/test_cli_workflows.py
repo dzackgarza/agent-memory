@@ -4893,8 +4893,6 @@ def test_bare_command_groups_fail_without_stdout(tmp_path: Path, arguments: tupl
     assert result.stdout == ""
 
 
-
-
 def stored_card_parts(path: Path) -> tuple[str, str]:
     opening, delimiter, rest = path.read_text(encoding="utf-8").partition("---\n")
     assert opening == "" and delimiter == "---\n", f"card {path} does not open with a frontmatter delimiter"

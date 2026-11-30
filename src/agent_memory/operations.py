@@ -33,7 +33,7 @@ from agent_memory.cards.loader import load_card_system_config
 from agent_memory.cards.migration import migrate_plans
 from agent_memory.cards.storage import UNSET_FIELD, card_type_for_id, create_card, find_card_path, split_card
 from agent_memory.cards.storage import update_card as write_card_updates
-from agent_memory.cards.validation import CardLoadFinding, CardRecord, CardScan, reference_field_names, scan_card_records, validate_cards, wikilink_ids
+from agent_memory.cards.validation import CardLoadFinding, CardRecord, CardScan, StoredStatusPolicy, reference_field_names, scan_card_records, validate_cards, wikilink_ids
 from agent_memory.models import (
     ArchiveVisibility,
     BaseNoteMetadata,
@@ -4303,8 +4303,6 @@ def json_metadata_value(value: MetadataValue) -> JsonValue:
     return {key: json_metadata_value(item) for key, item in value.items()}
 
 
-
-
 def load_card_system(config: ProjectConfig | None = None) -> tuple[CardSystemConfig, dict[str, type[BaseModel]]]:
     project_id = None if config is None else config.project_id
     cards_config = load_card_system_config(config.vault if config is not None else None, project_id)
@@ -4619,12 +4617,12 @@ def doctor_card_findings(config: ProjectConfig) -> list[JsonObject]:
     findings: list[CardLoadFinding] = []
     if config.project_id is not None:
         cards_config, models = load_card_system(config)
-        scan = scan_card_records([project_plans_root(config, cards_config)], cards_config, models, require_stored_status=True)
+        scan = scan_card_records([project_plans_root(config, cards_config)], cards_config, models, status_policy=StoredStatusPolicy.REQUIRE_STORED)
         findings.extend(scan.findings)
     queue_root = global_queue_root(config)
     if queue_root.is_dir():
         queue_config = load_card_system_config(config.vault)
-        scan = scan_card_records([queue_root], queue_config, build_card_models(queue_config), require_stored_status=True)
+        scan = scan_card_records([queue_root], queue_config, build_card_models(queue_config), status_policy=StoredStatusPolicy.REQUIRE_STORED)
         findings.extend(scan.findings)
     return [card_load_finding_json(config, finding) for finding in findings]
 
