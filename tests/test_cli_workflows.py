@@ -4738,8 +4738,7 @@ def test_add_rejects_writable_plan_memory_notes(tmp_path: Path) -> None:
     legacy_path = workspace.vault / "projects" / workspace.project_id / "plans" / "legacy-plan-note.md"
 
     assert result.returncode != 0
-    assert "plan" in result.stderr
-    assert "card" in result.stderr
+    assert "Use Spec Kit on the owning itree issue for project plans." in result.stderr
     assert not legacy_path.exists()
 
 
