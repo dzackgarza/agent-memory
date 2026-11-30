@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 from pydantic import BaseModel, ValidationError
@@ -26,8 +27,6 @@ class Problem:
 
 @dataclass(frozen=True)
 class CardLoadFinding:
-    # A card file that could not be loaded, named by path so callers can attribute it to a
-    # project without re-reading the file.
     path: Path
     detail: str
 
@@ -55,13 +54,20 @@ def validation_detail(error: ValidationError) -> str:
     return "; ".join(f"{'.'.join(str(part) for part in item['loc'])}: {item['msg']}" for item in error.errors())
 
 
-def read_card_record(path: Path, config: CardSystemConfig, models: dict[str, type[BaseModel]], *, require_stored_status: bool = False) -> CardRecord | CardLoadFinding:
+class StoredStatusPolicy(Enum):
+    ALLOW_SCHEMA_DEFAULT = "allow_schema_default"
+    REQUIRE_STORED = "require_stored"
+
+
+def read_card_record(
+    path: Path, config: CardSystemConfig, models: dict[str, type[BaseModel]], *, status_policy: StoredStatusPolicy = StoredStatusPolicy.ALLOW_SCHEMA_DEFAULT
+) -> CardRecord | CardLoadFinding:
     try:
         metadata, _body = split_card(path.read_text(encoding="utf-8"), path)
         if metadata.get("id") != path.stem:
             raise MalformedCardError(f"card declares id {metadata.get('id')!r} but its filename says {path.stem}; set the id field to {path.stem} or rename the file")
         card_type = card_type_for_id(config, path.stem)
-        if require_stored_status and metadata.get("status") is None:
+        if status_policy is StoredStatusPolicy.REQUIRE_STORED and metadata.get("status") is None:
             default = config.status_sets[card_type.status_set].default
             raise MalformedCardError(f"card has no stored status; set status to an appropriate value (status set default: {default})")
         models[card_type.name].model_validate(metadata)
@@ -77,12 +83,8 @@ def scan_card_records(
     config: CardSystemConfig,
     models: dict[str, type[BaseModel]],
     *,
-    require_stored_status: bool = False,
+    status_policy: StoredStatusPolicy = StoredStatusPolicy.ALLOW_SCHEMA_DEFAULT,
 ) -> CardScan:
-    # Load every card across all given project plan roots into one id-keyed map; building
-    # the index vault-wide is what lets cross-project [[ID]] references resolve. An unreadable
-    # card becomes a finding against its own path and the walk continues, so one bad card
-    # anywhere in the vault cannot make the scan unusable for every other project.
     records: dict[str, CardRecord] = {}
     findings: list[CardLoadFinding] = []
     prefixes = tuple(f"{card_type.id_prefix}-" for card_type in config.card_types)
@@ -91,8 +93,8 @@ def scan_card_records(
             continue
         for path in sorted(root.rglob("*.md")):
             if not path.stem.startswith(prefixes):
-                continue  # skip non-card files such as the generated plan-dag.md
-            loaded = read_card_record(path, config, models, require_stored_status=require_stored_status)
+                continue
+            loaded = read_card_record(path, config, models, status_policy=status_policy)
             if isinstance(loaded, CardLoadFinding):
                 findings.append(loaded)
             elif path.stem in records:
@@ -159,9 +161,6 @@ def containment_problems(
 ) -> list[Problem]:
     problems: list[Problem] = []
     declared = wikilink_ids(record.metadata.get("parents") or [])
-    # An orphan is reported here or nowhere: the filesystem check skips a non-root card whose
-    # parent count is not one, deferring to this function, and the loop below only inspects
-    # parents that were declared.
     if card_type.parents and not declared:
         problems.append(Problem("containment", card_id, f"{card_type.name} declares no parent, but every {card_type.name} is contained by a {' or '.join(card_type.parents)}"))
     for parent_id in declared:
@@ -179,9 +178,6 @@ def parent_ids(record: CardRecord) -> list[str]:
 
 
 def children_by_parent(records: dict[str, CardRecord]) -> dict[str, list[str]]:
-    # Group every card under each of its (resolvable) containment parents, preserving the
-    # id-sorted record order so emitted problems are deterministic. Every record id is a key
-    # (empty list when it has no children) so callers use subscript access, never get/default.
     children: dict[str, list[str]] = {card_id: [] for card_id in sorted(records)}
     for card_id in children:
         for parent_id in parent_ids(records[card_id]):
@@ -195,8 +191,6 @@ def default_statuses(config: CardSystemConfig) -> dict[str, str]:
 
 
 def card_status(record: CardRecord, default: str) -> str:
-    # Doctor reports absent stored statuses separately. Keep hierarchy validation useful
-    # for old cards by reading the same default as the compiled optional status field.
     status = record.metadata.get("status")
     if status is None:
         return default
@@ -263,9 +257,6 @@ def _complete_parent_problems(parent_id: str, parent_status: str, statuses: dict
 
 
 def status_hierarchy_problems(records: dict[str, CardRecord], config: CardSystemConfig) -> list[Problem]:
-    # Port of validate_status_hierarchy: a parent's status must be consistent with the
-    # workflow roles of its children. Statuses are the iwe2 hyphenated values; the role
-    # sets come from unit D's workflow_roles rather than the source's status catalog.
     roles = status_roles(config)
     if roles is None:
         return []
@@ -273,13 +264,13 @@ def status_hierarchy_problems(records: dict[str, CardRecord], config: CardSystem
     problems: list[Problem] = []
     for parent_id, child_ids in children_by_parent(records).items():
         if not child_ids:
-            continue  # a card with no children imposes no hierarchy constraint
+            continue
         try:
             parent_status = card_status(records[parent_id], defaults[records[parent_id].type_name])
             statuses = {child_id: card_status(records[child_id], defaults[records[child_id].type_name]) for child_id in child_ids}
         except MalformedCardError as error:
             problems.append(Problem("status-hierarchy", parent_id, str(error)))
-            continue  # one unreadable card costs its own group, not the rest of the vault
+            continue
         problems.extend(_unstarted_parent_problems(parent_id, parent_status, statuses, roles))
         problems.extend(_started_parent_problems(parent_id, parent_status, statuses, roles))
         problems.extend(_complete_parent_problems(parent_id, parent_status, statuses, roles))
@@ -308,14 +299,10 @@ def _reconcile_declared_order(parent_id: str, child_type: str, field_name: str, 
     problems = _mismatch_problem(parent_id, child_type, field_name, "omits", missing) + _mismatch_problem(parent_id, child_type, field_name, "references non-child", extras)
     if missing or extras:
         return OrderedChildren(children, problems)
-    # declared and children are now the same set, so declaration order is the canonical order
     return OrderedChildren(declared, problems)
 
 
 def ordered_children(parent_id: str, child_type: str, field_name: str, children: list[str], records: dict[str, CardRecord]) -> OrderedChildren:
-    # Reconcile a parent's declared ordered child-link field against its actual children of
-    # the given type; report omissions/extras and fall back to declaration order. Port of
-    # the source's ordered_children closure.
     if len(children) <= 1:
         return OrderedChildren(children, [])
     declared = wikilink_ids(records[parent_id].metadata.get(field_name) or [])
@@ -329,9 +316,6 @@ def ordered_child_fields(config: CardSystemConfig) -> dict[str, tuple[str, str]]
 
 
 def sibling_ordering_problems(records: dict[str, CardRecord], config: CardSystemConfig) -> list[Problem]:
-    # A parent's ordered child-link field records execution/presentation sequence only.
-    # It must contain exactly the parent's like-typed children; dependsOn is reserved
-    # for genuine logical prerequisites, not adjacency in the working order.
     children = children_by_parent(records)
     order_fields = ordered_child_fields(config)
     problems: list[Problem] = []
@@ -353,9 +337,6 @@ def plans_root_for(
     config: CardSystemConfig,
     active: frozenset[str] = frozenset(),
 ) -> Path:
-    # Derive the project plans root that contains this card. A correctly-placed parent
-    # anchors the root for a child; a root card anchors it from its configured container.
-    # Used to feed card_file_path so the canonical layout is config-driven.
     if card_id in active:
         raise CardPlacementError(f"parents links form a cycle through {card_id}; drop one parents entry")
     parents = [parent_id for parent_id in parent_ids(record) if parent_id in records]
@@ -378,7 +359,7 @@ def _filesystem_problem(card_id: str, record: CardRecord, card_type: CardTypeSpe
     parents = [parent_id for parent_id in parent_ids(record) if parent_id in records]
     is_root = not card_type.parents
     if not is_root and len(parents) != 1:
-        return None  # malformed parent count is reported by the containment check
+        return None
     parent_id = None if is_root else parents[0]
     try:
         expected = card_file_path(plans_root_for(card_id, record, records, config), card_type, card_id, parent_id).resolve()
@@ -390,17 +371,12 @@ def _filesystem_problem(card_id: str, record: CardRecord, card_type: CardTypeSpe
 
 
 def filesystem_hierarchy_problems(records: dict[str, CardRecord], config: CardSystemConfig) -> list[Problem]:
-    # Port of validate_filesystem_hierarchy: each card's on-disk path must equal the
-    # canonical path computed by card_file_path from its type + single containment parent.
     by_type = {card_type.name: card_type for card_type in config.card_types}
     problems = [_filesystem_problem(card_id, records[card_id], by_type[records[card_id].type_name], records, config) for card_id in sorted(records)]
     return [problem for problem in problems if problem is not None]
 
 
 def ancestor_chain(card_id: str, records: dict[str, CardRecord], active: frozenset[str]) -> list[str]:
-    # Ordered ancestor ids (nearest-root first) reachable through parents links, mirroring
-    # the source ancestor_chain. Cycles are impossible here because validate_cards reports
-    # dependency cycles separately and parents form a tree, but guard against revisits.
     if card_id in active:
         raise MalformedCardError(f"parents links form a cycle through {card_id}; drop one parents entry so containment forms a tree")
     chain: list[str] = []
@@ -416,10 +392,6 @@ def ancestor_chain(card_id: str, records: dict[str, CardRecord], active: frozens
 
 
 def tags_from_ancestry_problems(records: dict[str, CardRecord], config: CardSystemConfig) -> list[Problem]:
-    # Port of the derive-tags logic: a card's tags must equal the chain of its ancestor ids
-    # whose type opts into tagged ancestry. A type that is itself a tagged ancestor roots its
-    # own subtree, so at the root of that subtree its own id is the tag its descendants
-    # inherit; an absent or empty tags list stays valid for any card with no tagged ancestor.
     tagged_types = {card_type.name for card_type in config.card_types if card_type.tagged_ancestor}
     problems: list[Problem] = []
     for card_id in sorted(records):
@@ -428,7 +400,7 @@ def tags_from_ancestry_problems(records: dict[str, CardRecord], config: CardSyst
             chain = ancestor_chain(card_id, records, frozenset())
         except MalformedCardError as error:
             problems.append(Problem("tags-from-ancestry", card_id, str(error)))
-            continue  # an unwalkable ancestry costs this card, not the rest of the vault
+            continue
         derived = [ancestor_id for ancestor_id in chain if records[ancestor_id].type_name in tagged_types]
         tags = record.metadata.get("tags")
         if derived:
