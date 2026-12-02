@@ -11,6 +11,7 @@ ZK_ASSET := "zk-" + ZK_VERSION + "-linux-amd64.tar.gz"
 LOCAL_BIN := env_var("HOME") / ".local/bin"
 
 [doc("List available recipes.")]
+[private]
 default:
     @just --list
 
@@ -19,9 +20,11 @@ _test-target +args:
     uv run --group dev pytest {{args}}
 
 [doc("Install the agent-memory toolchain (agent-memory, ripgrep, zk, probe).")]
+[private]
 install: _install-agent-memory _install-ripgrep _install-zk _install-probe _verify-toolchain
 
 [doc("Install the toolchain, then initialize the global memory vault.")]
+[private]
 setup: install
     #!/usr/bin/env bash
     set -euo pipefail
@@ -30,24 +33,28 @@ setup: install
     agent-memory maintain init-global --vault "$vault"
 
 [doc("Run commit-tier Python QC through the central implementation.")]
+[private]
 test-commit:
     #!/usr/bin/env bash
     set -euo pipefail
     just -f "$HOME/ai-review-ci/justfiles/python.just" -d . test-commit
 
 [doc("Run the full Python test suite before pushing.")]
+[private]
 test-push:
     #!/usr/bin/env bash
     set -euo pipefail
     just -f "$HOME/ai-review-ci/justfiles/python.just" -d . test-push
 
 [doc("Run CI acceptance QC through the central implementation.")]
+[private]
 test-ci:
     #!/usr/bin/env bash
     set -euo pipefail
     just -f "$HOME/ai-review-ci/justfiles/python.just" -d . test-ci
 
 [doc("Run the scheduled whole-tree audit (semgrep and debt scans) through the central implementation.")]
+[private]
 ambient:
     @just -f ~/ai-review-ci/justfiles/python.just -d . ambient
 
@@ -141,3 +148,7 @@ _verify-toolchain:
     "{{ LOCAL_BIN }}/zk" --version
     "{{ LOCAL_BIN }}/probelabs-probe" --version
     "$(uv tool dir --bin)/agent-memory" --help >/dev/null
+
+[doc("Run one test file or an exact case in that file.")]
+test-file file case="":
+    @ai-test-focus --runner pytest --file {{quote(file)}} {{if case == "" { "" } else { "--case " + quote(case) }}}
