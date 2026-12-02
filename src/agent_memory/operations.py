@@ -33,7 +33,7 @@ from agent_memory.cards.loader import load_card_system_config
 from agent_memory.cards.migration import migrate_plans
 from agent_memory.cards.storage import UNSET_FIELD, card_type_for_id, create_card, find_card_path, split_card
 from agent_memory.cards.storage import update_card as write_card_updates
-from agent_memory.cards.validation import CardLoadFinding, CardRecord, CardScan, reference_field_names, scan_card_records, validate_cards, wikilink_ids
+from agent_memory.cards.validation import CardLoadFinding, CardRecord, CardScan, StoredStatusPolicy, reference_field_names, scan_card_records, validate_cards, wikilink_ids
 from agent_memory.models import (
     ArchiveVisibility,
     BaseNoteMetadata,
@@ -685,6 +685,9 @@ def memory_transition(
     title: str | None,
     memory_type: MemoryType | None,
     content: str | None,
+    *,
+    description: str | None = None,
+    timestamp: str | None = None,
 ) -> MemoryTransition:
     source_path = memory_path_for_key(config, key)
     document = read_memory(source_path)
@@ -693,13 +696,31 @@ def memory_transition(
     old_type = metadata_memory_type(document.metadata, source_path)
     new_title = title if title is not None else old_title
     new_type = memory_type if memory_type is not None else old_type
-    body = updated_memory_body(document.body, new_title, content)
-    description = okf_description(content if content is not None else body)
-    canonical = note_metadata(config, scope, new_type, new_title, description)
-    carried_tags: list[MetadataValue] = list(okf_tags(scope, new_type, unowned_tags(document.metadata, source_path, scope, old_type)))
-    canonical["tags"] = carried_tags
-    metadata = {**document.metadata, **canonical}
-    destination_path = memory_directory(config, scope, new_type) / f"{memory_slug(new_title)}.md"
+    body = document.body if title is None and content is None else updated_memory_body(document.body, new_title, content)
+    if timestamp is not None:
+        try:
+            parse_memory_timestamp(timestamp)
+        except ValueError as exc:
+            raise MemoryOperationError(f"invalid timestamp {timestamp!r}; supply a verified ISO 8601 timestamp with timezone") from exc
+    if description is not None and (not description.strip() or len(description.splitlines()) != 1):
+        raise MemoryOperationError("--description must be a nonempty single line")
+    if content is not None:
+        derived_description = okf_description(content)
+        if description is None:
+            description = derived_description
+    if description is None:
+        description = metadata_string(document.metadata, "description", source_path)
+    metadata = dict(document.metadata)
+    if title is not None:
+        metadata["title"] = new_title
+    metadata["description"] = description
+    if timestamp is not None:
+        metadata["timestamp"] = timestamp
+    if new_type is not old_type:
+        metadata["type"] = new_type.value
+        metadata["tags"] = list(okf_tags(scope, new_type, unowned_tags(document.metadata, source_path, scope, old_type)))
+    filename = source_path.name if title is None else f"{memory_slug(new_title)}.md"
+    destination_path = memory_directory(config, scope, new_type) / filename
     return MemoryTransition(
         old_key=key,
         new_key=memory_key(config.vault, destination_path),
@@ -723,18 +744,23 @@ def memory_slug(title: str) -> str:
 
 
 def sync_memory_transition_indexes(transition: MemoryTransition) -> None:
-    if transition.destination_path.parent == transition.source_path.parent:
+    source_index = transition.source_path.parent / "index.md"
+    destination_index = transition.destination_path.parent / "index.md"
+    rewritten_target = os.path.relpath(transition.destination_path, source_index.parent)
+    if source_index == destination_index:
         replace_index_link(
-            transition.destination_path.parent / "index.md",
+            source_index,
             transition.source_path.name,
             transition.new_title,
             transition.destination_path.name,
             transition.description,
+            alternate_targets=(rewritten_target,),
         )
         return
-    remove_index_link(transition.source_path.parent / "index.md", transition.source_path.name)
-    append_index_link(
-        transition.destination_path.parent / "index.md",
+    remove_index_link(source_index, transition.source_path.name, alternate_targets=(rewritten_target,))
+    replace_index_link(
+        destination_index,
+        transition.destination_path.name,
         transition.new_title,
         transition.destination_path.name,
         transition.description,
@@ -747,11 +773,16 @@ def update_memory(
     memory_type: MemoryType | None,
     content: str | None,
     cwd: Path,
+    *,
+    description: str | None = None,
+    timestamp: str | None = None,
 ) -> JsonObject:
-    if title is None and memory_type is None and content is None:
-        raise MemoryOperationError("update requires at least one of --title, --type, or --content")
+    if all(value is None for value in (title, memory_type, content, description, timestamp)):
+        raise MemoryOperationError("update requires at least one of --title, --type, --content, --description, or --timestamp")
     config = config_for_key(key, cwd)
-    transition = memory_transition(config, key, title, memory_type, content)
+    transition = memory_transition(config, key, title, memory_type, content, description=description, timestamp=timestamp)
+    require_index(transition.source_path.parent / "index.md")
+    require_index(transition.destination_path.parent / "index.md")
     if transition.new_key != transition.old_key:
         iwe.rename(config.vault, transition.old_key, transition.new_key)
     write_memory(transition.destination_path, transition.metadata, transition.body)
@@ -2489,10 +2520,6 @@ def _parse_index_entries(lines: list[str]) -> list[ParsedIndexEntry]:
             if token.map is None:
                 continue
             start_line = token.map[0] + body_start
-            end_line = token.map[1] + body_start
-
-            if end_line - start_line != 1:
-                continue
 
             if (
                 i + 4 < len(tokens)
@@ -2502,6 +2529,8 @@ def _parse_index_entries(lines: list[str]) -> list[ParsedIndexEntry]:
                 and tokens[i + 4].type == "list_item_close"
             ):
                 inline_token = tokens[i + 2]
+                if inline_token.map != [token.map[0], token.map[0] + 1]:
+                    continue
                 children = inline_token.children
                 if not children:
                     continue
@@ -2529,14 +2558,18 @@ def _parse_index_entries(lines: list[str]) -> list[ParsedIndexEntry]:
     return entries
 
 
-def append_index_link(index_path: Path, title: str, target: str, description: str) -> None:
+def require_index(index_path: Path) -> None:
     if not index_path.is_file():
         raise MemoryOperationError(f"the vault has no index at {index_path} to link this record into; run `agent-memory doctor` and repair the vault before writing")
+
+
+def append_index_link(index_path: Path, title: str, target: str, description: str) -> None:
+    require_index(index_path)
     with index_path.open("a", encoding="utf-8") as index_file:
         index_file.write("\n" + okf_index_entry(title, target, description) + "\n")
 
 
-def locate_index_link(index_path: Path, target: str) -> tuple[list[str], int | None]:
+def locate_index_link(index_path: Path, target: str, *, alternate_targets: Sequence[str] = ()) -> tuple[list[str], int | None]:
     if not index_path.is_file():
         return [], None
 
@@ -2544,7 +2577,8 @@ def locate_index_link(index_path: Path, target: str) -> tuple[list[str], int | N
         lines = f.readlines()
 
     entries = _parse_index_entries(lines)
-    matching = [e.line_index for e in entries if e.target == target]
+    targets = {name.removesuffix(".md") for name in (target, *alternate_targets)}
+    matching = [e.line_index for e in entries if e.target.removesuffix(".md") in targets]
 
     if len(matching) > 1:
         raise MemoryOperationError(f"index {index_path} contains multiple links for target: {target}")
@@ -2553,8 +2587,9 @@ def locate_index_link(index_path: Path, target: str) -> tuple[list[str], int | N
     return lines, matching[0]
 
 
-def replace_index_link(index_path: Path, old_target: str, new_title: str, new_target: str, description: str) -> None:
-    lines, entry_start = locate_index_link(index_path, old_target)
+def replace_index_link(index_path: Path, old_target: str, new_title: str, new_target: str, description: str, *, alternate_targets: Sequence[str] = ()) -> None:
+    require_index(index_path)
+    lines, entry_start = locate_index_link(index_path, old_target, alternate_targets=alternate_targets)
     if entry_start is None:
         line_ending = "\r\n" if any(line.endswith("\r\n") for line in lines) else "\n"
         if lines and not lines[-1].endswith(("\n", "\r")):
@@ -2568,8 +2603,8 @@ def replace_index_link(index_path: Path, old_target: str, new_title: str, new_ta
         index_file.write("".join(lines))
 
 
-def remove_index_link(index_path: Path, target: str) -> None:
-    lines, entry_start = locate_index_link(index_path, target)
+def remove_index_link(index_path: Path, target: str, *, alternate_targets: Sequence[str] = ()) -> None:
+    lines, entry_start = locate_index_link(index_path, target, alternate_targets=alternate_targets)
     if entry_start is None:
         return
     del lines[entry_start]
@@ -3404,12 +3439,20 @@ def normalize_memories(scope: SearchScope, cwd: Path) -> JsonObject:
     config, scope = resolve_search_scope(scope, cwd)
     selected_paths = memory_files(config, scope)
     reconciled = [(path, *reconciled_memory_contents(path)) for path in selected_paths]
+    for index_path in sorted({path.parent / "index.md" for path in selected_paths}):
+        require_index(index_path)
     for path, metadata, body in reconciled:
         write_memory(path, metadata, body)
     selected_keys = None if scope is SearchScope.BOTH else [memory_key(config.vault, path) for path in selected_paths]
     normalized_keys = iwe.normalize(config.vault, selected_keys)
+    index_paths: set[Path] = set()
+    for path, metadata, _ in reconciled:
+        index_path = path.parent / "index.md"
+        replace_index_link(index_path, path.name, metadata_string(metadata, "title", path), path.name, metadata_string(metadata, "description", path))
+        index_paths.add(index_path)
     index_zk_notebook(config.vault)
     changed_paths = [config.vault / f"{key}.md" for key in normalized_keys] if scope is SearchScope.BOTH else list(selected_paths)
+    changed_paths.extend(sorted(index_paths))
     commit_vault_changes(config.vault, "Normalize vault Markdown and reconcile OKF frontmatter", paths=changed_paths)
     return {"scope": scope.value, "normalized": json_list(normalized_keys)}
 
@@ -4260,8 +4303,6 @@ def json_metadata_value(value: MetadataValue) -> JsonValue:
     return {key: json_metadata_value(item) for key, item in value.items()}
 
 
-
-
 def load_card_system(config: ProjectConfig | None = None) -> tuple[CardSystemConfig, dict[str, type[BaseModel]]]:
     project_id = None if config is None else config.project_id
     cards_config = load_card_system_config(config.vault if config is not None else None, project_id)
@@ -4576,12 +4617,12 @@ def doctor_card_findings(config: ProjectConfig) -> list[JsonObject]:
     findings: list[CardLoadFinding] = []
     if config.project_id is not None:
         cards_config, models = load_card_system(config)
-        scan = scan_card_records([project_plans_root(config, cards_config)], cards_config, models, require_stored_status=True)
+        scan = scan_card_records([project_plans_root(config, cards_config)], cards_config, models, status_policy=StoredStatusPolicy.REQUIRE_STORED)
         findings.extend(scan.findings)
     queue_root = global_queue_root(config)
     if queue_root.is_dir():
         queue_config = load_card_system_config(config.vault)
-        scan = scan_card_records([queue_root], queue_config, build_card_models(queue_config), require_stored_status=True)
+        scan = scan_card_records([queue_root], queue_config, build_card_models(queue_config), status_policy=StoredStatusPolicy.REQUIRE_STORED)
         findings.extend(scan.findings)
     return [card_load_finding_json(config, finding) for finding in findings]
 

@@ -206,8 +206,10 @@ def update_command(
     title: Annotated[str | None, Parameter(help="Replacement title.")] = None,
     memory_type: Annotated[MemoryType | None, Parameter(name="type", help="Replacement memory type.")] = None,
     content: Annotated[str | None, Parameter(help="Replacement Markdown body content.")] = None,
+    description: Annotated[str | None, Parameter(help="Explicit verified description; overrides body-derived description.")] = None,
+    timestamp: Annotated[str | None, Parameter(help="Verified original authoring timestamp in ISO 8601 with timezone.")] = None,
 ) -> None:
-    """Update a memory title, type, or body."""
+    """Update a memory's supplied fields and reconcile its indexes."""
     emit(
         update_memory(
             key=key,
@@ -215,6 +217,8 @@ def update_command(
             memory_type=memory_type,
             content=content,
             cwd=Path.cwd(),
+            description=description,
+            timestamp=timestamp,
         )
     )
 
@@ -552,7 +556,7 @@ def maintain_normalize_command(
     *,
     scope: Annotated[SearchScope, Parameter(help="Memory scope to reconcile before normalizing: project, global, or both.")],
 ) -> None:
-    """Reconcile OKF frontmatter, then normalize the selected vault memories."""
+    """Reconcile OKF frontmatter, normalize selected memories, and refresh their index entries."""
     emit(normalize_memories(scope=scope, cwd=Path.cwd()))
 
 

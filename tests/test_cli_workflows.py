@@ -1526,6 +1526,7 @@ def test_project_memory_update_moves_title_and_type_indexes(tmp_path: Path) -> N
     )
     original_key = project_memory_key(workspace, "decisions", "project-transition")
     assert project_note["key"] == original_key
+    add_cli_memory(workspace, scope="project", memory_type="decision", title="Sibling Decision", content="Sibling description")
 
     renamed_key = project_memory_key(workspace, "decisions", "project-transition-renamed")
     renamed = parse_json_stdout(run_agent_memory(workspace.repo, "update", original_key, "--title", "Project Transition Renamed"))
@@ -1534,8 +1535,10 @@ def test_project_memory_update_moves_title_and_type_indexes(tmp_path: Path) -> N
     assert "# Project Transition Renamed" in renamed_text
     assert "transition-signal-0d1f body stays attached to the moved memory" in renamed_text
     decisions_index = (workspace.vault / "projects" / workspace.project_id / "decisions" / "index.md").read_text()
-    assert "[Project Transition](project-transition.md)" not in decisions_index
+    assert "[Project Transition]" not in decisions_index
+    assert decisions_index.count("[Project Transition Renamed]") == 1
     assert "[Project Transition Renamed](project-transition-renamed.md)" in decisions_index
+    assert "[Sibling Decision](sibling-decision.md) - Sibling description" in decisions_index
 
     retagged_key = project_memory_key(workspace, "traps", "project-transition-renamed")
     retagged = parse_json_stdout(run_agent_memory(workspace.repo, "update", renamed_key, "--type", "trap"))
@@ -1546,14 +1549,136 @@ def test_project_memory_update_moves_title_and_type_indexes(tmp_path: Path) -> N
     assert not (workspace.vault / f"{renamed_key}.md").exists()
     updated_decisions_index = (workspace.vault / "projects" / workspace.project_id / "decisions" / "index.md").read_text()
     traps_index = (workspace.vault / "projects" / workspace.project_id / "traps" / "index.md").read_text()
-    assert "[Project Transition Renamed](project-transition-renamed.md)" not in updated_decisions_index
+    assert "Project Transition Renamed" not in updated_decisions_index
+    assert "[Sibling Decision](sibling-decision.md) - Sibling description" in updated_decisions_index
+    assert traps_index.count("[Project Transition Renamed]") == 1
     assert "[Project Transition Renamed](project-transition-renamed.md)" in traps_index
 
     no_update = run_agent_memory_subprocess(workspace.repo, "update", retagged_key)
     assert no_update.returncode != 0
-    assert "update requires at least one of --title, --type, or --content" in no_update.stderr
+    assert "update requires at least one of --title, --type, --content, --description, or --timestamp" in no_update.stderr
     assert "AssertionError" not in no_update.stderr
     assert "Traceback" not in no_update.stderr
+
+
+def test_type_only_update_preserves_legacy_plan_metadata_and_indexes(tmp_path: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    old_key, source = write_legacy_plan_with_todos(workspace)
+    original = read_memory(source)
+    old_index = source.parent / "index.md"
+    old_index.write_text(old_index.read_text(encoding="utf-8") + "\n* [Legacy Plan](legacy-plan.md) - legacy plan with mutable todos\n", encoding="utf-8")
+    new_key = project_memory_key(workspace, "references", "legacy-plan")
+    result = parse_json_stdout(run_agent_memory(workspace.repo, "update", old_key, "--type", "reference"))
+    assert result["key"] == new_key
+    destination = workspace.vault / f"{new_key}.md"
+    updated = read_memory(destination)
+    assert updated.metadata == {**original.metadata, "type": "reference", "tags": ["project", "reference"]}
+    assert updated.body == original.body
+    assert not source.exists()
+    assert "Legacy Plan" not in old_index.read_text(encoding="utf-8")
+    destination_index = destination.parent / "index.md"
+    assert destination_index.read_text(encoding="utf-8").count("[Legacy Plan](legacy-plan.md) - legacy plan with mutable todos") == 1
+    assert not subprocess.run(["git", "status", "--porcelain"], cwd=workspace.vault, check=True, capture_output=True, text=True).stdout
+
+
+def test_title_and_content_update_preserve_authoring_timestamp(tmp_path: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    created = add_cli_memory(workspace, scope="global", memory_type="advice", title="Original Title", content="Original description")
+    original = Path(str(created["path"]))
+    document = read_memory(original)
+    metadata = {**document.metadata, "timestamp": "2026-07-04T00:00:00Z", "description": "Curated description", "tags": ["global", "advice", "custom"]}
+    original.write_text("---\n" + yaml.safe_dump(metadata, sort_keys=False) + "---\n" + document.body + "\n", encoding="utf-8")
+    renamed = parse_json_stdout(run_agent_memory(workspace.repo, "update", str(created["key"]), "--title", "Renamed Title"))
+    renamed_path = Path(str(renamed["path"]))
+    assert read_memory(renamed_path).metadata == {**metadata, "title": "Renamed Title"}
+    index = renamed_path.parent / "index.md"
+    assert index.read_text(encoding="utf-8").count("Renamed Title") == 1
+    assert "[Renamed Title](renamed-title.md) - Curated description" in index.read_text(encoding="utf-8")
+    run_agent_memory(workspace.repo, "update", str(renamed["key"]), "--content", "Replacement description\n\nNew body")
+    assert read_memory(renamed_path).metadata == {**metadata, "title": "Renamed Title", "description": "Replacement description"}
+    assert "[Renamed Title](renamed-title.md) - Replacement description" in index.read_text(encoding="utf-8")
+    assert "Curated description" not in index.read_text(encoding="utf-8")
+
+
+def test_update_restores_explicit_historical_metadata(tmp_path: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    created = add_cli_memory(workspace, scope="project", memory_type="reference", title="Recovered Note", content="Damaged description")
+    path = Path(str(created["path"]))
+    original = read_memory(path)
+    index = path.parent / "index.md"
+    for timestamp in ("not-a-date", "2026-07-04T00:00:00"):
+        before = {item: item.read_bytes() for item in workspace.vault.rglob("*.md")}
+        result = run_agent_memory_subprocess(workspace.repo, "update", str(created["key"]), "--timestamp", timestamp)
+        assert result.returncode != 0
+        assert {item: item.read_bytes() for item in workspace.vault.rglob("*.md")} == before
+
+    run_agent_memory(workspace.repo, "update", str(created["key"]), "--description", "Verified supersession note")
+    assert read_memory(path).metadata == {**original.metadata, "description": "Verified supersession note"}
+    run_agent_memory(workspace.repo, "update", str(created["key"]), "--timestamp", "2026-07-04T00:00:00Z")
+    restored = read_memory(path)
+    assert restored.metadata == {**original.metadata, "description": "Verified supersession note", "timestamp": "2026-07-04T00:00:00Z"}
+    assert restored.body == original.body
+    assert index.read_text(encoding="utf-8").count("[Recovered Note](recovered-note.md) - Verified supersession note") == 1
+    assert not subprocess.run(["git", "status", "--porcelain"], cwd=workspace.vault, check=True, capture_output=True, text=True).stdout
+
+
+def test_normalize_refreshes_index_descriptions_in_selected_scope(tmp_path: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    project = add_cli_memory(workspace, scope="project", memory_type="reference", title="Corrected Note", content="Stale index description")
+    global_note = add_cli_memory(workspace, scope="global", memory_type="reference", title="Global Note", content="Global index description")
+    add_cli_memory(workspace, scope="project", memory_type="reference", title="Sibling Note", content="Sibling description")
+    note_path = Path(str(project["path"]))
+    document = read_memory(note_path)
+    metadata = {**document.metadata, "description": "Restored author description"}
+    note_path.write_text("---\n" + yaml.safe_dump(metadata, sort_keys=False) + "---\n" + document.body + "\n", encoding="utf-8")
+    index = note_path.parent / "index.md"
+    global_index = Path(str(global_note["path"])).parent / "index.md"
+    global_original = global_index.read_bytes()
+    index.write_text(index.read_text(encoding="utf-8").replace("(corrected-note.md)", "(corrected-note)"), encoding="utf-8")
+    run_agent_memory(workspace.repo, "maintain", "normalize", "--scope", "project")
+    assert read_memory(note_path).metadata == metadata
+    assert index.read_text(encoding="utf-8").count("Corrected Note") == 1
+    assert "[Corrected Note](corrected-note.md) - Restored author description" in index.read_text(encoding="utf-8")
+    assert "Stale index description" not in index.read_text(encoding="utf-8")
+    assert index.read_text(encoding="utf-8").count("[Sibling Note](sibling-note.md) - Sibling description") == 1
+    assert global_index.read_bytes() == global_original
+    committed_index = subprocess.run(["git", "show", f"HEAD:{index.relative_to(workspace.vault)}"], cwd=workspace.vault, check=True, capture_output=True, text=True).stdout
+    assert "Restored author description" in committed_index
+
+
+@pytest.mark.parametrize("missing_index", ["source", "destination"])
+def test_type_update_rejects_missing_index_before_vault_mutation(tmp_path: Path, missing_index: str) -> None:
+    workspace = initialized_workspace(tmp_path)
+    created = add_cli_memory(workspace, scope="project", memory_type="decision", title="Index Guard", content="Preserve this note")
+    source = Path(str(created["path"]))
+    destination = source.parent.parent / "references" / source.name
+    index = (source if missing_index == "source" else destination).parent / "index.md"
+    index.unlink()
+    before = {path: path.read_bytes() for path in workspace.vault.rglob("*.md")}
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=workspace.vault)
+    result = run_agent_memory_subprocess(workspace.repo, "update", str(created["key"]), "--type", "reference")
+    assert result.returncode != 0
+    assert str(index) in result.stderr
+    assert "run `agent-memory doctor`" in result.stderr
+    assert {path: path.read_bytes() for path in workspace.vault.rglob("*.md")} == before
+    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=workspace.vault) == head
+    assert not destination.exists()
+
+
+def test_normalize_rejects_missing_index_before_vault_mutation(tmp_path: Path) -> None:
+    workspace = initialized_workspace(tmp_path)
+    add_cli_memory(workspace, scope="project", memory_type="advice", title="Earlier Note", content="Preserve earlier note")
+    created = add_cli_memory(workspace, scope="project", memory_type="reference", title="Index Guard", content="Preserve this note")
+    index = Path(str(created["path"])).parent / "index.md"
+    index.unlink()
+    before = {path: path.read_bytes() for path in workspace.vault.rglob("*.md")}
+    head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=workspace.vault)
+    result = run_agent_memory_subprocess(workspace.repo, "maintain", "normalize", "--scope", "project")
+    assert result.returncode != 0
+    assert str(index) in result.stderr
+    assert "run `agent-memory doctor`" in result.stderr
+    assert {path: path.read_bytes() for path in workspace.vault.rglob("*.md")} == before
+    assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=workspace.vault) == head
 
 
 def test_project_memory_update_rewrites_inbound_wikilinks_on_key_change(tmp_path: Path) -> None:
@@ -2229,7 +2354,7 @@ def test_update_memory_requires_at_least_one_field(tmp_path: Path) -> None:
     workspace = initialized_workspace(tmp_path)
     with pytest.raises(MemoryOperationError) as excinfo:
         update_memory("nonexistent-key", None, None, None, workspace.repo)
-    assert "update requires at least one of --title, --type, or --content" in str(excinfo.value)
+    assert "update requires at least one of --title, --type, --content, --description, or --timestamp" in str(excinfo.value)
 
 
 def test_doctor_reports_declared_project_contract(tmp_path: Path) -> None:
@@ -4613,8 +4738,7 @@ def test_add_rejects_writable_plan_memory_notes(tmp_path: Path) -> None:
     legacy_path = workspace.vault / "projects" / workspace.project_id / "plans" / "legacy-plan-note.md"
 
     assert result.returncode != 0
-    assert "plan" in result.stderr
-    assert "card" in result.stderr
+    assert "Use Spec Kit on the owning itree issue for project plans." in result.stderr
     assert not legacy_path.exists()
 
 
@@ -4767,8 +4891,6 @@ def test_bare_command_groups_fail_without_stdout(tmp_path: Path, arguments: tupl
 
     assert result.returncode != 0
     assert result.stdout == ""
-
-
 
 
 def stored_card_parts(path: Path) -> tuple[str, str]:

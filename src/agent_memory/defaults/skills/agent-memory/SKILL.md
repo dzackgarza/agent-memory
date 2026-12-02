@@ -339,6 +339,8 @@ agent-memory plan update PLAN-ID --body-file /tmp/card-body.md
 
 - `maintain move` destinations must start with `global/`.
 
+- To restore a damaged description or authoring timestamp, verify the original value against vault Git history or another authoritative record. Use `agent-memory update KEY --description "Verified description" --timestamp 2026-07-04T00:00:00Z`; supply only verified fields and never guess missing history.
+
 - Never create, edit, or reorganize vault Markdown or memory directories by hand.
   Every field and every body is reachable through the commands above.
   Hand edits bypass index maintenance, link rewriting, and frontmatter reconciliation.
