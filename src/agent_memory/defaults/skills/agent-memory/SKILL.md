@@ -39,7 +39,7 @@ description: "Use when storing, searching, retrieving, or maintaining reusable k
 
 ## Invocation
 
-Project work starts on an itree issue. Use Spec Kit for its plan and tasks. Read existing vault cards when transferring their obligations, order and evidence to the owning issue.
+Project work starts on an itree issue. Use Spec Kit for its plan and tasks. The issue keeps intake, requirements and acceptance evidence; `tasks.md` of the feature directory keeps task order and completion; the native run keeps execution state. Read existing vault cards when transferring their obligations, order and evidence to those owners.
 
 This is the only supported command form:
 
@@ -184,8 +184,8 @@ A card with several parents uses repeated assignments: `--set parents=[[FEATURE-
 An empty value clears the field.
 
 To recover a plan, read it with `agent-memory plan show PLAN-ID`. Trace its
-dependencies with `agent-memory plan dag` and match the tasks to their itree
-issue before resuming work through Spec Kit.
+dependencies with `agent-memory plan dag` and match the tasks to the `tasks.md` of
+their feature directory. Resume work with `speckit-flow next RUN_ID`.
 
 Card bodies are editable through the CLI. Never hand-edit vault Markdown to change a body.
 
@@ -443,7 +443,11 @@ The vault holds reusable knowledge. Route each item to its owner:
 
 - stable decisions and rationale -> `decision` memories;
 
-- current plans, task order, open obligations and progress -> the owning itree issue through Spec Kit;
+- intake, requirements and acceptance evidence -> the owning itree issue;
+
+- task order and completion -> `tasks.md` of the feature directory, through Spec Kit;
+
+- execution state, bindings and blocked state -> the native run (`speckit-flow next RUN_ID`);
 
 - durable product/project doctrine, architecture rationale, and readable roadmap/proof projections -> wiki;
 
@@ -478,7 +482,9 @@ Meaningful titles and tags become the searchable anchors for steps 1 and 2. Keep
 | Later interpretations and provisional lessons | Linked memories or additive sections in the experience record | “At the time, rushing and missing directions appeared relevant; leaving earlier might help” |
 | Reusable operational guidance and proposed interventions | `advice` or `trap` memories | “Avoid unescaped `%` in crontab; build time strings in recipe/script” |
 | Decisions with future agent relevance | `decision` memories | “Treat generated AGENTS output as derived; edit fragments instead” |
-| Current plan, tasks and progress | Owning itree issue, through Spec Kit | A task to prove the parser handles a quoted path |
+| Intake, requirements and acceptance evidence | Owning itree issue | A story with the proof burden for quoted-path parsing |
+| Task order and completion | `tasks.md` of the feature directory | A task to prove the parser handles a quoted path |
+| Execution state, bindings and blocked state | The native run | `speckit-flow next RUN_ID` returns the gate that is due |
 | Durable project doctrine, architecture rationale, and readable roadmap/proof projections | GitHub wiki | Feature page linked to stories, proof burdens, issues, and roadmap projections |
 | Active public stories, roadmap nodes, proof burdens, execution state, bugs, gaps, handoffs, and TODOs | GitHub issue trees, milestones, and PR claim maps | Story issue with proof obligations; draft PR linked to milestone and claim set |
 
@@ -498,7 +504,7 @@ Before writing a memory, ask:
 
 4. **What is known versus suspected?** Label direct observation, contemporary inference, later analysis, and proposed intervention separately.
 
-5. **Is this live execution state?** The work-unit issue holds the Spec Kit plan, tasks and evidence.
+5. **Is this live execution state?** The native run holds it. `tasks.md` holds task order and completion. The work-unit issue holds intake, requirements and acceptance evidence. Memory holds no plan and no current-state record.
 
 A memory is warranted when future recognition or understanding would materially degrade without it.
 It need not prescribe what the future agent should do.
