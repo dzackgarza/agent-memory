@@ -1,0 +1,3406 @@
+{
+  "_stage": "computed",
+  "projectId": "agent-memory",
+  "project": {
+    "id": "agent-memory",
+    "title": "agent-memory architecture"
+  },
+  "specification": {
+    "tags": {
+      "build": {
+        "color": "tomato"
+      },
+      "external": {
+        "color": "grass"
+      },
+      "generated": {
+        "color": "blue"
+      },
+      "legacy": {
+        "color": "ruby"
+      },
+      "owned": {
+        "color": "orange"
+      },
+      "test": {
+        "color": "indigo"
+      },
+      "upstream": {
+        "color": "pink"
+      }
+    },
+    "elements": {
+      "repository": {
+        "style": {}
+      },
+      "application": {
+        "style": {}
+      },
+      "library": {
+        "style": {}
+      },
+      "subsystem": {
+        "style": {}
+      },
+      "datastore": {
+        "style": {}
+      },
+      "externalProcess": {
+        "style": {}
+      },
+      "externalService": {
+        "style": {}
+      },
+      "actor": {
+        "style": {}
+      }
+    },
+    "relationships": {
+      "calls": {},
+      "delegates": {},
+      "reads": {},
+      "writes": {},
+      "spawns": {},
+      "configures": {}
+    },
+    "deployments": {},
+    "metadataKeys": [
+      "entrypoints",
+      "evidence",
+      "inspectedDate",
+      "sourcePaths",
+      "sourceRevision",
+      "state"
+    ],
+    "customColors": {}
+  },
+  "elements": {
+    "project": {
+      "metadata": {
+        "sourceRevision": "492bb1e4699ce821c9892165dd1b3c432bf9663c",
+        "inspectedDate": "2026-12-11",
+        "sourcePaths": [
+          "pyproject.toml",
+          "Cargo.toml"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml",
+          "title": "Source: pyproject.toml"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml",
+          "title": "Source: Cargo.toml"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "description": {
+        "txt": "Owns the Python CLI, vault operations, schema-driven card system and Rust adapter."
+      },
+      "title": "agent-memory",
+      "kind": "repository",
+      "id": "project"
+    },
+    "liwe": {
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "Rust crate liwe 0.3.2",
+      "description": {
+        "txt": "External Rust crate owns the document graph model and graph edit algorithms; this repository owns its adapters and file-application policy."
+      },
+      "title": "liwe graph engine",
+      "kind": "externalProcess",
+      "id": "liwe"
+    },
+    "search_tools": {
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "CLI JSON / JSONL",
+      "description": {
+        "txt": "External tools implement exact text matching, notebook fuzzy search/indexing and ranked search. The owned code chooses roots and interprets outputs."
+      },
+      "title": "ripgrep, zk and probe",
+      "kind": "externalProcess",
+      "id": "search_tools"
+    },
+    "git": {
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "Git CLI",
+      "description": {
+        "txt": "Git owns commits, fetch, rebase, conflict operations and transport authentication."
+      },
+      "title": "Git and origin remote",
+      "kind": "externalProcess",
+      "id": "git"
+    },
+    "systemd": {
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "systemd user units",
+      "description": {
+        "txt": "External scheduler interprets generated service/timer units and invokes python -m agent_memory sync run."
+      },
+      "title": "User systemd scheduler",
+      "kind": "externalProcess",
+      "id": "systemd"
+    },
+    "qc": {
+      "style": {},
+      "tags": [
+        "external"
+      ],
+      "technology": "Just",
+      "description": {
+        "txt": "External shared Python QC profile invoked by Just recipes."
+      },
+      "title": "ai-review-ci",
+      "kind": "externalProcess",
+      "id": "qc"
+    },
+    "project.cli": {
+      "metadata": {
+        "entrypoints": [
+          "agent-memory = agent_memory.cli:main",
+          "python -m agent_memory"
+        ],
+        "sourcePaths": [
+          "src/agent_memory/cli.py",
+          "src/agent_memory/__main__.py"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L810-L881",
+          "title": "Source: src/agent_memory/cli.py#L810-L881"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L988-L1026",
+          "title": "Source: src/agent_memory/cli.py#L988-L1026"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/__main__.py",
+          "title": "Source: src/agent_memory/__main__.py"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Python / Cyclopts",
+      "description": {
+        "txt": "Cyclopts dispatches memory CRUD, search modes, inspection, maintenance, queue, card, todo, doctor and synchronization commands. Active card schemas add type-specific command groups; command admission checks dependencies and reports typed operation errors."
+      },
+      "title": "Command registration and presentation",
+      "kind": "application",
+      "id": "project.cli"
+    },
+    "project.engine": {
+      "metadata": {
+        "sourcePaths": [
+          "src/agent_memory/operations.py",
+          "src/agent_memory/models.py"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py",
+          "title": "Source: src/agent_memory/operations.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/models.py",
+          "title": "Source: src/agent_memory/models.py"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Python",
+      "description": {
+        "txt": "Coordinates the independent responsibilities below in operations.py; typed scope, visibility, listing and note metadata contracts live in models.py. This is the primary census owner of the large orchestration file. Existing plan/todo/card operations remain implemented alongside the restriction on add_memory(type=plan)."
+      },
+      "title": "Vault operations and shared records",
+      "kind": "library",
+      "id": "project.engine"
+    },
+    "project.cards": {
+      "metadata": {
+        "sourcePaths": [
+          "src/agent_memory/cards/loader.py",
+          "src/agent_memory/cards/config.py",
+          "src/agent_memory/cards/factory.py"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/loader.py",
+          "title": "Source: src/agent_memory/cards/loader.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/config.py",
+          "title": "Source: src/agent_memory/cards/config.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/factory.py",
+          "title": "Source: src/agent_memory/cards/factory.py"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "YAML / Pydantic",
+      "description": {
+        "txt": "Loads global/project/default YAML card schemas and builds Pydantic models; validates field types, statuses, references and container rules before records enter persistent storage."
+      },
+      "title": "Schema-driven card system",
+      "kind": "library",
+      "id": "project.cards"
+    },
+    "project.native": {
+      "metadata": {
+        "sourcePaths": [
+          "src/agent_memory/iwe.py",
+          "src/agent_memory/_iwe.pyi",
+          "rust/lib.rs",
+          "rust/ops.rs",
+          "rust/render.rs"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/iwe.py",
+          "title": "Source: src/agent_memory/iwe.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/_iwe.pyi",
+          "title": "Source: src/agent_memory/_iwe.pyi"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/lib.rs",
+          "title": "Source: rust/lib.rs"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs",
+          "title": "Source: rust/ops.rs"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/render.rs",
+          "title": "Source: rust/render.rs"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Python → PyO3 → Rust",
+      "description": {
+        "txt": "The Python facade calls the compiled _iwe module. PyO3 maps errors and exports retrieve/squash/rename/delete/extract/inline/normalize. Rust loads a liwe Graph, delegates graph operations, applies create/update/remove changes, and renders retrieval frontmatter/body. Normalization stages temporary files before replacing originals."
+      },
+      "title": "IWE graph adapter",
+      "kind": "library",
+      "id": "project.native"
+    },
+    "project.defaults": {
+      "metadata": {
+        "sourcePaths": [
+          "src/agent_memory/defaults/global.toml",
+          "src/agent_memory/defaults/cards.yaml",
+          "src/agent_memory/operations.py"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/defaults/global.toml",
+          "title": "Source: src/agent_memory/defaults/global.toml"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/defaults/cards.yaml",
+          "title": "Source: src/agent_memory/defaults/cards.yaml"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L272-L340",
+          "title": "Source: src/agent_memory/operations.py#L272-L340"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "TOML, YAML, Markdown resources",
+      "description": {
+        "txt": "Ships default global settings and card schema plus agent-memory and vault-maintenance skill text. Operations load these with importlib.resources and expose skill text through maintain skill; they are runtime resources rather than a separate service."
+      },
+      "title": "Bundled configuration and agent instructions",
+      "kind": "subsystem",
+      "id": "project.defaults"
+    },
+    "project.vault": {
+      "metadata": {
+        "sourcePaths": [
+          "src/agent_memory/operations.py",
+          "src/agent_memory/cards/storage.py"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L558",
+          "title": "Source: src/agent_memory/operations.py#L526-L558"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py",
+          "title": "Source: src/agent_memory/cards/storage.py"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Markdown/YAML/TOML plus Git and zk state",
+      "description": {
+        "txt": "The repository defines the data layout for Markdown notes/indexes/cards, _meta/projects.toml, _meta/cards.yaml, zk notebook index and Git history. Actual user vault contents live outside this source package."
+      },
+      "title": "External-location vault state",
+      "kind": "datastore",
+      "id": "project.vault"
+    },
+    "project.build": {
+      "metadata": {
+        "sourcePaths": [
+          "pyproject.toml",
+          "Cargo.toml",
+          "justfile",
+          ".github/workflows/ambient.yml"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml",
+          "title": "Source: pyproject.toml"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml",
+          "title": "Source: Cargo.toml"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/justfile",
+          "title": "Source: justfile"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.github/workflows/ambient.yml",
+          "title": "Source: .github/workflows/ambient.yml"
+        }
+      ],
+      "tags": [
+        "owned",
+        "build"
+      ],
+      "technology": "Maturin / Cargo / uv / Just",
+      "description": {
+        "txt": "Maturin builds the PyO3 extension and packages src/agent_memory; Cargo pins liwe and PyO3 requirements. Just recipes provision the CLI, ripgrep, zk and probe and delegate Python QC to ai-review-ci. A scheduled/manual GitHub workflow delegates the ambient tier to the reusable ai-review-ci QC workflow with read-only contents/issues permissions."
+      },
+      "title": "Packaging and tool provisioning",
+      "kind": "subsystem",
+      "id": "project.build"
+    },
+    "project.tests": {
+      "metadata": {
+        "sourcePaths": [
+          "tests/test_cli_workflows.py",
+          "tests/test_card_validation_parity.py",
+          "tests/test_project_binding_index_independence.py"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_cli_workflows.py",
+          "title": "Source: tests/test_cli_workflows.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_card_validation_parity.py",
+          "title": "Source: tests/test_card_validation_parity.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_project_binding_index_independence.py",
+          "title": "Source: tests/test_project_binding_index_independence.py"
+        }
+      ],
+      "tags": [
+        "owned",
+        "test"
+      ],
+      "technology": "pytest",
+      "description": {
+        "txt": "Tests exercise CLI workflows, graph links, card storage/schema/validation parity, migration, DAGs, plan fields, project binding, lifecycle and packaging. These sources are test evidence areas, not production subsystems."
+      },
+      "title": "CLI and card/native regression suites",
+      "kind": "subsystem",
+      "id": "project.tests"
+    },
+    "project.workflow": {
+      "metadata": {
+        "sourcePaths": [
+          ".specify/scripts/bash/common.sh",
+          ".specify/integration.json"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.specify/scripts/bash/common.sh",
+          "title": "Source: .specify/scripts/bash/common.sh"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.specify/integration.json",
+          "title": "Source: .specify/integration.json"
+        }
+      ],
+      "tags": [
+        "upstream",
+        "build"
+      ],
+      "technology": "Spec Kit scripts and templates",
+      "description": {
+        "txt": "Installed Spec Kit shell/PowerShell scripts, templates, integration metadata and workflow resources are inherited development support. The skills/agent-memory path is an integration link to the memory instructions."
+      },
+      "title": "Installed development scaffolding",
+      "kind": "subsystem",
+      "id": "project.workflow"
+    },
+    "project.engine.binding": {
+      "metadata": {
+        "sourcePaths": "src/agent_memory/operations.py"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L632",
+          "title": "Source: src/agent_memory/operations.py#L526-L632"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2291-L2411",
+          "title": "Source: src/agent_memory/operations.py#L2291-L2411"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2738-L2859",
+          "title": "Source: src/agent_memory/operations.py#L2738-L2859"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Filesystem, symlinks, TOML",
+      "description": {
+        "txt": "Initializes Git/zk-backed vaults, root and section indexes, card schema defaults and project registry; binds repository .agents/.hermes symlinks and writes an AGENTS pointer. Resolves project configuration from those links, including a primary-worktree fallback; global resolution accepts AGENT_MEMORY_VAULT."
+      },
+      "title": "Vault initialization and project binding",
+      "kind": "subsystem",
+      "id": "project.engine.binding"
+    },
+    "project.engine.note_lifecycle": {
+      "metadata": {
+        "sourcePaths": "src/agent_memory/operations.py"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L635-L816",
+          "title": "Source: src/agent_memory/operations.py#L635-L816"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1065-L1109",
+          "title": "Source: src/agent_memory/operations.py#L1065-L1109"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1607-L1754",
+          "title": "Source: src/agent_memory/operations.py#L1607-L1754"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3311-L3480",
+          "title": "Source: src/agent_memory/operations.py#L3311-L3480"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Markdown, YAML frontmatter",
+      "description": {
+        "txt": "Creates, revises, promotes/moves, splits, merges and deletes notes while keeping index links, frontmatter and backlinks consistent. Deletion has explicit blocked/orphan/repoint dispositions. Normalization reconciles OKF metadata before native graph rendering; mutations stage and commit affected vault paths."
+      },
+      "title": "Memory lifecycle and index reconciliation",
+      "kind": "subsystem",
+      "id": "project.engine.note_lifecycle"
+    },
+    "project.engine.search": {
+      "metadata": {
+        "sourcePaths": "src/agent_memory/operations.py"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1112-L1313",
+          "title": "Source: src/agent_memory/operations.py#L1112-L1313"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1385-L1584",
+          "title": "Source: src/agent_memory/operations.py#L1385-L1584"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2950-L2959",
+          "title": "Source: src/agent_memory/operations.py#L2950-L2959"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Subprocess JSON/JSONL parsing",
+      "description": {
+        "txt": "Combines key matches, ripgrep exact text, zk fuzzy matches and probe ranked search. Deduplicates by memory key, filters active/archived visibility, budgets ranked results across selected roots and reports skipped files separately from scored results."
+      },
+      "title": "Scoped search and ranking",
+      "kind": "subsystem",
+      "id": "project.engine.search"
+    },
+    "project.engine.inspection": {
+      "metadata": {
+        "sourcePaths": "src/agent_memory/operations.py"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1757-L1833",
+          "title": "Source: src/agent_memory/operations.py#L1757-L1833"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3154-L3271",
+          "title": "Source: src/agent_memory/operations.py#L3154-L3271"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3483-L4303",
+          "title": "Source: src/agent_memory/operations.py#L3483-L4303"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Markdown parser and JSON",
+      "description": {
+        "txt": "Scans notes/indexes into typed findings; reports overview, schema, paths, trees, links, outlines, statistics and recent notes. Parses Markdown and wikilinks, rewrites links, checks broken targets, and exports a graph-shaped JSON result. doctor includes dependency, binding and card findings."
+      },
+      "title": "Graph inspection, export and diagnostics",
+      "kind": "subsystem",
+      "id": "project.engine.inspection"
+    },
+    "project.engine.plans": {
+      "metadata": {
+        "sourcePaths": "src/agent_memory/operations.py"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L819-L1038",
+          "title": "Source: src/agent_memory/operations.py#L819-L1038"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4306-L4680",
+          "title": "Source: src/agent_memory/operations.py#L4306-L4680"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Python / structured YAML records",
+      "description": {
+        "txt": "Updates legacy plan todo trees and computes progress. Routes card CRUD/migration/DAG operations through the configured schema and storage modules. Global queue items use a separate queue-item type and queue root; local card validation distinguishes the project dependency closure from unrelated vault findings."
+      },
+      "title": "Plan progress, cards and global queue orchestration",
+      "kind": "subsystem",
+      "id": "project.engine.plans"
+    },
+    "project.engine.sync": {
+      "metadata": {
+        "state": "sync-state.json and generated user service/timer files",
+        "sourcePaths": "src/agent_memory/operations.py"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1844-L2261",
+          "title": "Source: src/agent_memory/operations.py#L1844-L2261"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Git subprocess and systemd unit files",
+      "description": {
+        "txt": "Commits changed vault paths, fetches and rebases onto origin, pushes successful synchronization and records sync-state JSON. On rebase conflict it first aborts rebase, creates a conflict branch at the preserved pre-rebase head, pushes that branch and then resets the working branch to origin. Creates/removes user systemd service/timer files and enablement symlinks; it does not implement Git or the systemd scheduler."
+      },
+      "title": "Git synchronization and timer lifecycle",
+      "kind": "subsystem",
+      "id": "project.engine.sync"
+    },
+    "project.cards.storage": {
+      "metadata": {
+        "sourcePaths": "src/agent_memory/cards/storage.py"
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py",
+          "title": "Source: src/agent_memory/cards/storage.py"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Filesystem / YAML",
+      "description": {
+        "txt": "Locates cards by ID, computes parent-dependent file paths, splits and renders YAML frontmatter and Markdown body, validates create/update payloads and performs filesystem writes/deletion."
+      },
+      "title": "Card placement and CRUD",
+      "kind": "subsystem",
+      "id": "project.cards.storage"
+    },
+    "project.cards.integrity": {
+      "metadata": {
+        "sourcePaths": [
+          "src/agent_memory/cards/validation.py",
+          "src/agent_memory/cards/dag.py",
+          "src/agent_memory/cards/migration.py"
+        ]
+      },
+      "style": {},
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/validation.py",
+          "title": "Source: src/agent_memory/cards/validation.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/dag.py",
+          "title": "Source: src/agent_memory/cards/dag.py"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/migration.py",
+          "title": "Source: src/agent_memory/cards/migration.py"
+        }
+      ],
+      "tags": [
+        "owned"
+      ],
+      "technology": "Python graph traversal / Mermaid output",
+      "description": {
+        "txt": "Checks reference existence, containment, dependency cycles, status hierarchy, sibling order, filesystem hierarchy and inherited tags. DAG generation emits dependency, sequence and containment relationships; migration converts source plan files into configured card placement."
+      },
+      "title": "Graph, status and containment validation",
+      "kind": "subsystem",
+      "id": "project.cards.integrity"
+    }
+  },
+  "relations": {
+    "4n5le": {
+      "metadata": {
+        "evidence": "init_project_command -> init_project; maintain_init_global -> init_global_vault."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L150-L181",
+          "title": "Evidence: src/agent_memory/cli.py#L150-L181"
+        }
+      ],
+      "title": "Initializes and resolves vault/project context",
+      "source": {
+        "model": "project.cli"
+      },
+      "target": {
+        "model": "project.engine.binding"
+      },
+      "kind": "calls",
+      "id": "4n5le"
+    },
+    "44g03v": {
+      "metadata": {
+        "evidence": "add/update/delete/retrieve/maintain callbacks call operations functions."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L184-L256",
+          "title": "Evidence: src/agent_memory/cli.py#L184-L256"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L512-L560",
+          "title": "Evidence: src/agent_memory/cli.py#L512-L560"
+        }
+      ],
+      "title": "Dispatches note mutations and graph maintenance",
+      "source": {
+        "model": "project.cli"
+      },
+      "target": {
+        "model": "project.engine.note_lifecycle"
+      },
+      "kind": "calls",
+      "id": "44g03v"
+    },
+    "kpaglv": {
+      "metadata": {
+        "evidence": "search_default/search_content_command/search_metadata_command/search_keys_command call the corresponding search functions."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L308-L370",
+          "title": "Evidence: src/agent_memory/cli.py#L308-L370"
+        }
+      ],
+      "title": "Dispatches search modes",
+      "source": {
+        "model": "project.cli"
+      },
+      "target": {
+        "model": "project.engine.search"
+      },
+      "kind": "calls",
+      "id": "kpaglv"
+    },
+    "1ah1uua": {
+      "metadata": {
+        "evidence": "inspect_commands registry and doctor_command select inspection operations."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L373-L509",
+          "title": "Evidence: src/agent_memory/cli.py#L373-L509"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L810-L862",
+          "title": "Evidence: src/agent_memory/cli.py#L810-L862"
+        }
+      ],
+      "title": "Dispatches inspection and doctor",
+      "source": {
+        "model": "project.cli"
+      },
+      "target": {
+        "model": "project.engine.inspection"
+      },
+      "kind": "calls",
+      "id": "1ah1uua"
+    },
+    "1225stg": {
+      "metadata": {
+        "evidence": "card_* and queue_* commands plus generated card groups route to operations."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L601-L747",
+          "title": "Evidence: src/agent_memory/cli.py#L601-L747"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L865-L881",
+          "title": "Evidence: src/agent_memory/cli.py#L865-L881"
+        }
+      ],
+      "title": "Dispatches card, queue and plan operations",
+      "source": {
+        "model": "project.cli"
+      },
+      "target": {
+        "model": "project.engine.plans"
+      },
+      "kind": "calls",
+      "id": "1225stg"
+    },
+    "g723ky": {
+      "metadata": {
+        "evidence": "sync run/status/install/enable/disable/remove callbacks call sync operations."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L750-L779",
+          "title": "Evidence: src/agent_memory/cli.py#L750-L779"
+        }
+      ],
+      "title": "Dispatches synchronization lifecycle",
+      "source": {
+        "model": "project.cli"
+      },
+      "target": {
+        "model": "project.engine.sync"
+      },
+      "kind": "calls",
+      "id": "g723ky"
+    },
+    "ixm74p": {
+      "metadata": {
+        "evidence": "default_cards_schema_text and starter_config read importlib.resources."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L326-L340",
+          "title": "Evidence: src/agent_memory/operations.py#L326-L340"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L478-L523",
+          "title": "Evidence: src/agent_memory/operations.py#L478-L523"
+        }
+      ],
+      "title": "Reads packaged initialization defaults",
+      "source": {
+        "model": "project.engine.binding"
+      },
+      "target": {
+        "model": "project.defaults"
+      },
+      "kind": "reads",
+      "id": "ixm74p"
+    },
+    "rtikmy": {
+      "metadata": {
+        "evidence": "init_global_vault and init_project write root/section indexes and project registry."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L632",
+          "title": "Evidence: src/agent_memory/operations.py#L526-L632"
+        }
+      ],
+      "title": "Creates vault indexes, schema and registry",
+      "source": {
+        "model": "project.engine.binding"
+      },
+      "target": {
+        "model": "project.vault"
+      },
+      "kind": "writes",
+      "id": "rtikmy"
+    },
+    "11us7pa": {
+      "metadata": {
+        "evidence": "retrieve_memory -> iwe.retrieve; deletion -> iwe.delete; move/split/merge use rename/extract/inline."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1065-L1109",
+          "title": "Evidence: src/agent_memory/operations.py#L1065-L1109"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1607-L1754",
+          "title": "Evidence: src/agent_memory/operations.py#L1607-L1754"
+        }
+      ],
+      "title": "Delegates graph-preserving document edits",
+      "source": {
+        "model": "project.engine.note_lifecycle"
+      },
+      "target": {
+        "model": "project.native"
+      },
+      "kind": "delegates",
+      "id": "11us7pa"
+    },
+    "1aglcfe": {
+      "metadata": {
+        "evidence": "Graph::from_path and liwe_rename/liwe_delete; DocumentReader::retrieve_many; normalize exports Graph."
+      },
+      "technology": "Rust library call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs#L42-L138",
+          "title": "Evidence: rust/ops.rs#L42-L138"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs#L282-L347",
+          "title": "Evidence: rust/ops.rs#L282-L347"
+        }
+      ],
+      "title": "Calls external graph algorithms",
+      "source": {
+        "model": "project.native"
+      },
+      "target": {
+        "model": "liwe"
+      },
+      "kind": "delegates",
+      "id": "1aglcfe"
+    },
+    "12759bz": {
+      "metadata": {
+        "evidence": "apply_changes removes/creates/updates document files; normalize stages then renames."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs#L59-L90",
+          "title": "Evidence: rust/ops.rs#L59-L90"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs#L282-L347",
+          "title": "Evidence: rust/ops.rs#L282-L347"
+        }
+      ],
+      "title": "Applies graph changes to Markdown files",
+      "source": {
+        "model": "project.native"
+      },
+      "target": {
+        "model": "project.vault"
+      },
+      "kind": "writes",
+      "id": "12759bz"
+    },
+    "1yku0fe": {
+      "metadata": {
+        "evidence": "run_ripgrep_search; zk_search_root; probe_search_root invoke external commands and parse output."
+      },
+      "technology": "Subprocess",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1453-L1520",
+          "title": "Evidence: src/agent_memory/operations.py#L1453-L1520"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2950-L2959",
+          "title": "Evidence: src/agent_memory/operations.py#L2950-L2959"
+        }
+      ],
+      "title": "Runs exact, fuzzy and ranked search",
+      "source": {
+        "model": "project.engine.search"
+      },
+      "target": {
+        "model": "search_tools"
+      },
+      "kind": "spawns",
+      "id": "1yku0fe"
+    },
+    "137gqst": {
+      "metadata": {
+        "evidence": "load_card_system -> load_card_system_config/build_card_models."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4306-L4319",
+          "title": "Evidence: src/agent_memory/operations.py#L4306-L4319"
+        }
+      ],
+      "title": "Loads active schema and constructs card models",
+      "source": {
+        "model": "project.engine.plans"
+      },
+      "target": {
+        "model": "project.cards"
+      },
+      "kind": "calls",
+      "id": "137gqst"
+    },
+    "101jyd7": {
+      "metadata": {
+        "evidence": "add_card/add_queue_item -> create_card; update_card_record -> write_card_updates."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4406-L4553",
+          "title": "Evidence: src/agent_memory/operations.py#L4406-L4553"
+        }
+      ],
+      "title": "Validates and writes card records",
+      "source": {
+        "model": "project.engine.plans"
+      },
+      "target": {
+        "model": "project.cards.storage"
+      },
+      "kind": "calls",
+      "id": "101jyd7"
+    },
+    "8jg2xb": {
+      "metadata": {
+        "evidence": "validate_card_records -> validate_cards; write_card_dag -> render_dag; migrate_cards -> migrate_plans."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4630-L4680",
+          "title": "Evidence: src/agent_memory/operations.py#L4630-L4680"
+        }
+      ],
+      "title": "Validates graph closure and writes DAG/migration",
+      "source": {
+        "model": "project.engine.plans"
+      },
+      "target": {
+        "model": "project.cards.integrity"
+      },
+      "kind": "calls",
+      "id": "8jg2xb"
+    },
+    "1bnh9xm": {
+      "metadata": {
+        "evidence": "create_card/update_card write_text; delete_card unlinks the located path."
+      },
+      "technology": "In-process call",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py#L106-L173",
+          "title": "Evidence: src/agent_memory/cards/storage.py#L106-L173"
+        }
+      ],
+      "title": "Persists validated card frontmatter and body",
+      "source": {
+        "model": "project.cards.storage"
+      },
+      "target": {
+        "model": "project.vault"
+      },
+      "kind": "writes",
+      "id": "1bnh9xm"
+    },
+    "1o877b9": {
+      "metadata": {
+        "evidence": "commit_vault_changes; sync_vault; push_sync_conflict_branch invoke git subprocesses."
+      },
+      "technology": "Git CLI",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1844-L1869",
+          "title": "Evidence: src/agent_memory/operations.py#L1844-L1869"
+        },
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2205-L2261",
+          "title": "Evidence: src/agent_memory/operations.py#L2205-L2261"
+        }
+      ],
+      "title": "Commits, fetches, rebases and pushes",
+      "source": {
+        "model": "project.engine.sync"
+      },
+      "target": {
+        "model": "git"
+      },
+      "kind": "spawns",
+      "id": "1o877b9"
+    },
+    "1porjsv": {
+      "metadata": {
+        "evidence": "render_sync_service emits python -m agent_memory sync run; install writes units and enable creates timer-wants symlink."
+      },
+      "technology": "systemd service/timer files",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2074-L2143",
+          "title": "Evidence: src/agent_memory/operations.py#L2074-L2143"
+        }
+      ],
+      "title": "Writes user scheduling configuration",
+      "source": {
+        "model": "project.engine.sync"
+      },
+      "target": {
+        "model": "systemd"
+      },
+      "kind": "configures",
+      "id": "1porjsv"
+    },
+    "aqqa62": {
+      "metadata": {
+        "evidence": "test-commit/test-push/test-ci invoke ai-review-ci/justfiles/python.just."
+      },
+      "technology": "Just",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/justfile#L35-L59",
+          "title": "Evidence: justfile#L35-L59"
+        }
+      ],
+      "title": "Delegates shared quality checks",
+      "source": {
+        "model": "project.build"
+      },
+      "target": {
+        "model": "qc"
+      },
+      "kind": "spawns",
+      "id": "aqqa62"
+    },
+    "1796gm3": {
+      "metadata": {
+        "evidence": "ambient.yml schedule is 0 7 * * *; jobs.ambient uses ai-review-ci/_qc.yml@main with tier ambient and profile python."
+      },
+      "technology": "GitHub Actions reusable workflow",
+      "links": [
+        {
+          "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.github/workflows/ambient.yml",
+          "title": "Evidence: .github/workflows/ambient.yml"
+        }
+      ],
+      "title": "Schedules the external ambient quality workflow",
+      "source": {
+        "model": "project.build"
+      },
+      "target": {
+        "model": "qc"
+      },
+      "kind": "delegates",
+      "id": "1796gm3"
+    }
+  },
+  "globals": {
+    "predicates": {},
+    "dynamicPredicates": {},
+    "styles": {}
+  },
+  "views": {
+    "index": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Repository and external boundaries",
+      "id": "index",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "6bj0g8",
+          "parent": null,
+          "source": "project",
+          "target": "liwe",
+          "label": "Calls external graph algorithms",
+          "relations": [
+            "1aglcfe"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Rust library call",
+          "kind": "delegates"
+        },
+        {
+          "id": "11khbdx",
+          "parent": null,
+          "source": "project",
+          "target": "search_tools",
+          "label": "Runs exact, fuzzy and ranked search",
+          "relations": [
+            "1yku0fe"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Subprocess",
+          "kind": "spawns"
+        },
+        {
+          "id": "1qm20lh",
+          "parent": null,
+          "source": "project",
+          "target": "git",
+          "label": "Commits, fetches, rebases and pushes",
+          "relations": [
+            "1o877b9"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Git CLI",
+          "kind": "spawns"
+        },
+        {
+          "id": "1t3eugu",
+          "parent": null,
+          "source": "project",
+          "target": "systemd",
+          "label": "Writes user scheduling configuration",
+          "relations": [
+            "1porjsv"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "systemd service/timer files",
+          "kind": "configures"
+        },
+        {
+          "id": "41sjd9",
+          "parent": null,
+          "source": "project",
+          "target": "qc",
+          "label": "[...]",
+          "relations": [
+            "aqqa62",
+            "1796gm3"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "6bj0g8",
+            "11khbdx",
+            "1qm20lh",
+            "1t3eugu",
+            "41sjd9"
+          ],
+          "title": "agent-memory",
+          "modelRef": "project",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Owns the Python CLI, vault operations, schema-driven card system and Rust adapter."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourceRevision": "492bb1e4699ce821c9892165dd1b3c432bf9663c",
+            "inspectedDate": "2026-12-11",
+            "sourcePaths": [
+              "pyproject.toml",
+              "Cargo.toml"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml",
+              "title": "Source: pyproject.toml"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml",
+              "title": "Source: Cargo.toml"
+            }
+          ],
+          "kind": "repository"
+        },
+        {
+          "id": "liwe",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "6bj0g8"
+          ],
+          "outEdges": [],
+          "title": "liwe graph engine",
+          "modelRef": "liwe",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "External Rust crate owns the document graph model and graph edit algorithms; this repository owns its adapters and file-application policy."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "Rust crate liwe 0.3.2",
+          "kind": "externalProcess"
+        },
+        {
+          "id": "search_tools",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "11khbdx"
+          ],
+          "outEdges": [],
+          "title": "ripgrep, zk and probe",
+          "modelRef": "search_tools",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "External tools implement exact text matching, notebook fuzzy search/indexing and ranked search. The owned code chooses roots and interprets outputs."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "CLI JSON / JSONL",
+          "kind": "externalProcess"
+        },
+        {
+          "id": "git",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1qm20lh"
+          ],
+          "outEdges": [],
+          "title": "Git and origin remote",
+          "modelRef": "git",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Git owns commits, fetch, rebase, conflict operations and transport authentication."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "Git CLI",
+          "kind": "externalProcess"
+        },
+        {
+          "id": "systemd",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1t3eugu"
+          ],
+          "outEdges": [],
+          "title": "User systemd scheduler",
+          "modelRef": "systemd",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "External scheduler interprets generated service/timer units and invokes python -m agent_memory sync run."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "systemd user units",
+          "kind": "externalProcess"
+        },
+        {
+          "id": "qc",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "41sjd9"
+          ],
+          "outEdges": [],
+          "title": "ai-review-ci",
+          "modelRef": "qc",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "External shared Python QC profile invoked by Just recipes."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "Just",
+          "kind": "externalProcess"
+        }
+      ],
+      "hash": "0lZbLLb_bdiJ0uNzCsq_zXAkJkeUwa3oMSvNyzFin4o"
+    },
+    "subsystems": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Implemented subsystem responsibilities",
+      "id": "subsystems",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "1pb4x9e",
+          "parent": null,
+          "source": "project.cli",
+          "target": "project.engine",
+          "label": "[...]",
+          "relations": [
+            "4n5le",
+            "44g03v",
+            "kpaglv",
+            "1ah1uua",
+            "1225stg",
+            "g723ky"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "1eli1r7",
+          "parent": null,
+          "source": "project.engine",
+          "target": "project.cards",
+          "label": "[...]",
+          "relations": [
+            "137gqst",
+            "101jyd7",
+            "8jg2xb"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "135yq3p",
+          "parent": null,
+          "source": "project.engine",
+          "target": "project.native",
+          "label": "Delegates graph-preserving document edits",
+          "relations": [
+            "11us7pa"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "delegates"
+        },
+        {
+          "id": "1hanjrw",
+          "parent": null,
+          "source": "project.engine",
+          "target": "project.defaults",
+          "label": "Reads packaged initialization defaults",
+          "relations": [
+            "ixm74p"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "reads"
+        },
+        {
+          "id": "1eukvge",
+          "parent": null,
+          "source": "project.engine",
+          "target": "project.vault",
+          "label": "Creates vault indexes, schema and registry",
+          "relations": [
+            "rtikmy"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "writes"
+        },
+        {
+          "id": "13cexcn",
+          "parent": null,
+          "source": "project.cards",
+          "target": "project.vault",
+          "label": "Persists validated card frontmatter and body",
+          "relations": [
+            "1bnh9xm"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "writes"
+        },
+        {
+          "id": "dd5u41",
+          "parent": null,
+          "source": "project.native",
+          "target": "project.vault",
+          "label": "Applies graph changes to Markdown files",
+          "relations": [
+            "12759bz"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "writes"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project.cli",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "1pb4x9e"
+          ],
+          "title": "Command registration and presentation",
+          "modelRef": "project.cli",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Cyclopts dispatches memory CRUD, search modes, inspection, maintenance, queue, card, todo, doctor and synchronization commands. Active card schemas add type-specific command groups; command admission checks dependencies and reports typed operation errors."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "entrypoints": [
+              "agent-memory = agent_memory.cli:main",
+              "python -m agent_memory"
+            ],
+            "sourcePaths": [
+              "src/agent_memory/cli.py",
+              "src/agent_memory/__main__.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L810-L881",
+              "title": "Source: src/agent_memory/cli.py#L810-L881"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L988-L1026",
+              "title": "Source: src/agent_memory/cli.py#L988-L1026"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/__main__.py",
+              "title": "Source: src/agent_memory/__main__.py"
+            }
+          ],
+          "technology": "Python / Cyclopts",
+          "kind": "application"
+        },
+        {
+          "id": "project.engine",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1pb4x9e"
+          ],
+          "outEdges": [
+            "1eli1r7",
+            "135yq3p",
+            "1hanjrw",
+            "1eukvge"
+          ],
+          "title": "Vault operations and shared records",
+          "modelRef": "project.engine",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Coordinates the independent responsibilities below in operations.py; typed scope, visibility, listing and note metadata contracts live in models.py. This is the primary census owner of the large orchestration file. Existing plan/todo/card operations remain implemented alongside the restriction on add_memory(type=plan)."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/operations.py",
+              "src/agent_memory/models.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py",
+              "title": "Source: src/agent_memory/operations.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/models.py",
+              "title": "Source: src/agent_memory/models.py"
+            }
+          ],
+          "technology": "Python",
+          "kind": "library"
+        },
+        {
+          "id": "project.cards",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1eli1r7"
+          ],
+          "outEdges": [
+            "13cexcn"
+          ],
+          "title": "Schema-driven card system",
+          "modelRef": "project.cards",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Loads global/project/default YAML card schemas and builds Pydantic models; validates field types, statuses, references and container rules before records enter persistent storage."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/cards/loader.py",
+              "src/agent_memory/cards/config.py",
+              "src/agent_memory/cards/factory.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/loader.py",
+              "title": "Source: src/agent_memory/cards/loader.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/config.py",
+              "title": "Source: src/agent_memory/cards/config.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/factory.py",
+              "title": "Source: src/agent_memory/cards/factory.py"
+            }
+          ],
+          "technology": "YAML / Pydantic",
+          "kind": "library"
+        },
+        {
+          "id": "project.native",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "135yq3p"
+          ],
+          "outEdges": [
+            "dd5u41"
+          ],
+          "title": "IWE graph adapter",
+          "modelRef": "project.native",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "The Python facade calls the compiled _iwe module. PyO3 maps errors and exports retrieve/squash/rename/delete/extract/inline/normalize. Rust loads a liwe Graph, delegates graph operations, applies create/update/remove changes, and renders retrieval frontmatter/body. Normalization stages temporary files before replacing originals."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/iwe.py",
+              "src/agent_memory/_iwe.pyi",
+              "rust/lib.rs",
+              "rust/ops.rs",
+              "rust/render.rs"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/iwe.py",
+              "title": "Source: src/agent_memory/iwe.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/_iwe.pyi",
+              "title": "Source: src/agent_memory/_iwe.pyi"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/lib.rs",
+              "title": "Source: rust/lib.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs",
+              "title": "Source: rust/ops.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/render.rs",
+              "title": "Source: rust/render.rs"
+            }
+          ],
+          "technology": "Python → PyO3 → Rust",
+          "kind": "library"
+        },
+        {
+          "id": "project.defaults",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1hanjrw"
+          ],
+          "outEdges": [],
+          "title": "Bundled configuration and agent instructions",
+          "modelRef": "project.defaults",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Ships default global settings and card schema plus agent-memory and vault-maintenance skill text. Operations load these with importlib.resources and expose skill text through maintain skill; they are runtime resources rather than a separate service."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/defaults/global.toml",
+              "src/agent_memory/defaults/cards.yaml",
+              "src/agent_memory/operations.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/defaults/global.toml",
+              "title": "Source: src/agent_memory/defaults/global.toml"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/defaults/cards.yaml",
+              "title": "Source: src/agent_memory/defaults/cards.yaml"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L272-L340",
+              "title": "Source: src/agent_memory/operations.py#L272-L340"
+            }
+          ],
+          "technology": "TOML, YAML, Markdown resources",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.vault",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1eukvge",
+            "13cexcn",
+            "dd5u41"
+          ],
+          "outEdges": [],
+          "title": "External-location vault state",
+          "modelRef": "project.vault",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "The repository defines the data layout for Markdown notes/indexes/cards, _meta/projects.toml, _meta/cards.yaml, zk notebook index and Git history. Actual user vault contents live outside this source package."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/operations.py",
+              "src/agent_memory/cards/storage.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L558",
+              "title": "Source: src/agent_memory/operations.py#L526-L558"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py",
+              "title": "Source: src/agent_memory/cards/storage.py"
+            }
+          ],
+          "technology": "Markdown/YAML/TOML plus Git and zk state",
+          "kind": "datastore"
+        },
+        {
+          "id": "project.build",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [],
+          "title": "Packaging and tool provisioning",
+          "modelRef": "project.build",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Maturin builds the PyO3 extension and packages src/agent_memory; Cargo pins liwe and PyO3 requirements. Just recipes provision the CLI, ripgrep, zk and probe and delegate Python QC to ai-review-ci. A scheduled/manual GitHub workflow delegates the ambient tier to the reusable ai-review-ci QC workflow with read-only contents/issues permissions."
+          },
+          "tags": [
+            "owned",
+            "build"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "pyproject.toml",
+              "Cargo.toml",
+              "justfile",
+              ".github/workflows/ambient.yml"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml",
+              "title": "Source: pyproject.toml"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml",
+              "title": "Source: Cargo.toml"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/justfile",
+              "title": "Source: justfile"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.github/workflows/ambient.yml",
+              "title": "Source: .github/workflows/ambient.yml"
+            }
+          ],
+          "technology": "Maturin / Cargo / uv / Just",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.tests",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [],
+          "title": "CLI and card/native regression suites",
+          "modelRef": "project.tests",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Tests exercise CLI workflows, graph links, card storage/schema/validation parity, migration, DAGs, plan fields, project binding, lifecycle and packaging. These sources are test evidence areas, not production subsystems."
+          },
+          "tags": [
+            "owned",
+            "test"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "tests/test_cli_workflows.py",
+              "tests/test_card_validation_parity.py",
+              "tests/test_project_binding_index_independence.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_cli_workflows.py",
+              "title": "Source: tests/test_cli_workflows.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_card_validation_parity.py",
+              "title": "Source: tests/test_card_validation_parity.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_project_binding_index_independence.py",
+              "title": "Source: tests/test_project_binding_index_independence.py"
+            }
+          ],
+          "technology": "pytest",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.workflow",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [],
+          "title": "Installed development scaffolding",
+          "modelRef": "project.workflow",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Installed Spec Kit shell/PowerShell scripts, templates, integration metadata and workflow resources are inherited development support. The skills/agent-memory path is an integration link to the memory instructions."
+          },
+          "tags": [
+            "upstream",
+            "build"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              ".specify/scripts/bash/common.sh",
+              ".specify/integration.json"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.specify/scripts/bash/common.sh",
+              "title": "Source: .specify/scripts/bash/common.sh"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.specify/integration.json",
+              "title": "Source: .specify/integration.json"
+            }
+          ],
+          "technology": "Spec Kit scripts and templates",
+          "kind": "subsystem"
+        }
+      ],
+      "hash": "8ArQb95UHSIYoQvXL6x7sLhhQcfM2lDiLCxOISpSTrU"
+    },
+    "memory_flow": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Memory, search and graph boundaries",
+      "id": "memory_flow",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "1b3p3il",
+          "parent": "project",
+          "source": "project.cli",
+          "target": "project.engine.binding",
+          "label": "Initializes and resolves vault/project context",
+          "relations": [
+            "4n5le"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "1gcd5yt",
+          "parent": "project",
+          "source": "project.cli",
+          "target": "project.engine.note_lifecycle",
+          "label": "Dispatches note mutations and graph maintenance",
+          "relations": [
+            "44g03v"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "1dvq5sy",
+          "parent": "project",
+          "source": "project.cli",
+          "target": "project.engine.search",
+          "label": "Dispatches search modes",
+          "relations": [
+            "kpaglv"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "1r6xuvm",
+          "parent": "project",
+          "source": "project.cli",
+          "target": "project.engine.inspection",
+          "label": "Dispatches inspection and doctor",
+          "relations": [
+            "1ah1uua"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "zqug6q",
+          "parent": "project",
+          "source": "project.engine.note_lifecycle",
+          "target": "project.native",
+          "label": "Delegates graph-preserving document edits",
+          "relations": [
+            "11us7pa"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "delegates"
+        },
+        {
+          "id": "1f1zp1t",
+          "parent": "project",
+          "source": "project.engine.binding",
+          "target": "project.vault",
+          "label": "Creates vault indexes, schema and registry",
+          "relations": [
+            "rtikmy"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "writes"
+        },
+        {
+          "id": "dd5u41",
+          "parent": "project",
+          "source": "project.native",
+          "target": "project.vault",
+          "label": "Applies graph changes to Markdown files",
+          "relations": [
+            "12759bz"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "writes"
+        },
+        {
+          "id": "w1vplz",
+          "parent": null,
+          "source": "project.native",
+          "target": "liwe",
+          "label": "Calls external graph algorithms",
+          "relations": [
+            "1aglcfe"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Rust library call",
+          "kind": "delegates"
+        },
+        {
+          "id": "1o0wpdx",
+          "parent": null,
+          "source": "project.engine.search",
+          "target": "search_tools",
+          "label": "Runs exact, fuzzy and ranked search",
+          "relations": [
+            "1yku0fe"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Subprocess",
+          "kind": "spawns"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project",
+          "parent": null,
+          "level": 0,
+          "children": [
+            "project.cli",
+            "project.engine",
+            "project.native",
+            "project.vault"
+          ],
+          "inEdges": [],
+          "outEdges": [
+            "w1vplz",
+            "1o0wpdx"
+          ],
+          "title": "agent-memory",
+          "modelRef": "project",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Owns the Python CLI, vault operations, schema-driven card system and Rust adapter."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourceRevision": "492bb1e4699ce821c9892165dd1b3c432bf9663c",
+            "inspectedDate": "2026-12-11",
+            "sourcePaths": [
+              "pyproject.toml",
+              "Cargo.toml"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml",
+              "title": "Source: pyproject.toml"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml",
+              "title": "Source: Cargo.toml"
+            }
+          ],
+          "kind": "repository",
+          "depth": 2
+        },
+        {
+          "id": "project.cli",
+          "parent": "project",
+          "level": 1,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "1b3p3il",
+            "1gcd5yt",
+            "1dvq5sy",
+            "1r6xuvm"
+          ],
+          "title": "Command registration and presentation",
+          "modelRef": "project.cli",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Cyclopts dispatches memory CRUD, search modes, inspection, maintenance, queue, card, todo, doctor and synchronization commands. Active card schemas add type-specific command groups; command admission checks dependencies and reports typed operation errors."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "entrypoints": [
+              "agent-memory = agent_memory.cli:main",
+              "python -m agent_memory"
+            ],
+            "sourcePaths": [
+              "src/agent_memory/cli.py",
+              "src/agent_memory/__main__.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L810-L881",
+              "title": "Source: src/agent_memory/cli.py#L810-L881"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L988-L1026",
+              "title": "Source: src/agent_memory/cli.py#L988-L1026"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/__main__.py",
+              "title": "Source: src/agent_memory/__main__.py"
+            }
+          ],
+          "technology": "Python / Cyclopts",
+          "kind": "application"
+        },
+        {
+          "id": "project.engine",
+          "parent": "project",
+          "level": 1,
+          "children": [
+            "project.engine.binding",
+            "project.engine.note_lifecycle",
+            "project.engine.search",
+            "project.engine.inspection"
+          ],
+          "inEdges": [
+            "1b3p3il",
+            "1gcd5yt",
+            "1dvq5sy",
+            "1r6xuvm"
+          ],
+          "outEdges": [
+            "zqug6q",
+            "1f1zp1t",
+            "1o0wpdx"
+          ],
+          "title": "Vault operations and shared records",
+          "modelRef": "project.engine",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Coordinates the independent responsibilities below in operations.py; typed scope, visibility, listing and note metadata contracts live in models.py. This is the primary census owner of the large orchestration file. Existing plan/todo/card operations remain implemented alongside the restriction on add_memory(type=plan)."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/operations.py",
+              "src/agent_memory/models.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py",
+              "title": "Source: src/agent_memory/operations.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/models.py",
+              "title": "Source: src/agent_memory/models.py"
+            }
+          ],
+          "technology": "Python",
+          "kind": "library",
+          "depth": 1
+        },
+        {
+          "id": "project.engine.binding",
+          "parent": "project.engine",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "1b3p3il"
+          ],
+          "outEdges": [
+            "1f1zp1t"
+          ],
+          "title": "Vault initialization and project binding",
+          "modelRef": "project.engine.binding",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Initializes Git/zk-backed vaults, root and section indexes, card schema defaults and project registry; binds repository .agents/.hermes symlinks and writes an AGENTS pointer. Resolves project configuration from those links, including a primary-worktree fallback; global resolution accepts AGENT_MEMORY_VAULT."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/agent_memory/operations.py"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L632",
+              "title": "Source: src/agent_memory/operations.py#L526-L632"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2291-L2411",
+              "title": "Source: src/agent_memory/operations.py#L2291-L2411"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2738-L2859",
+              "title": "Source: src/agent_memory/operations.py#L2738-L2859"
+            }
+          ],
+          "technology": "Filesystem, symlinks, TOML",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.engine.note_lifecycle",
+          "parent": "project.engine",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "1gcd5yt"
+          ],
+          "outEdges": [
+            "zqug6q"
+          ],
+          "title": "Memory lifecycle and index reconciliation",
+          "modelRef": "project.engine.note_lifecycle",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Creates, revises, promotes/moves, splits, merges and deletes notes while keeping index links, frontmatter and backlinks consistent. Deletion has explicit blocked/orphan/repoint dispositions. Normalization reconciles OKF metadata before native graph rendering; mutations stage and commit affected vault paths."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/agent_memory/operations.py"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L635-L816",
+              "title": "Source: src/agent_memory/operations.py#L635-L816"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1065-L1109",
+              "title": "Source: src/agent_memory/operations.py#L1065-L1109"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1607-L1754",
+              "title": "Source: src/agent_memory/operations.py#L1607-L1754"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3311-L3480",
+              "title": "Source: src/agent_memory/operations.py#L3311-L3480"
+            }
+          ],
+          "technology": "Markdown, YAML frontmatter",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.engine.search",
+          "parent": "project.engine",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "1dvq5sy"
+          ],
+          "outEdges": [
+            "1o0wpdx"
+          ],
+          "title": "Scoped search and ranking",
+          "modelRef": "project.engine.search",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Combines key matches, ripgrep exact text, zk fuzzy matches and probe ranked search. Deduplicates by memory key, filters active/archived visibility, budgets ranked results across selected roots and reports skipped files separately from scored results."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/agent_memory/operations.py"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1112-L1313",
+              "title": "Source: src/agent_memory/operations.py#L1112-L1313"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1385-L1584",
+              "title": "Source: src/agent_memory/operations.py#L1385-L1584"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2950-L2959",
+              "title": "Source: src/agent_memory/operations.py#L2950-L2959"
+            }
+          ],
+          "technology": "Subprocess JSON/JSONL parsing",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.engine.inspection",
+          "parent": "project.engine",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "1r6xuvm"
+          ],
+          "outEdges": [],
+          "title": "Graph inspection, export and diagnostics",
+          "modelRef": "project.engine.inspection",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Scans notes/indexes into typed findings; reports overview, schema, paths, trees, links, outlines, statistics and recent notes. Parses Markdown and wikilinks, rewrites links, checks broken targets, and exports a graph-shaped JSON result. doctor includes dependency, binding and card findings."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/agent_memory/operations.py"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1757-L1833",
+              "title": "Source: src/agent_memory/operations.py#L1757-L1833"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3154-L3271",
+              "title": "Source: src/agent_memory/operations.py#L3154-L3271"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3483-L4303",
+              "title": "Source: src/agent_memory/operations.py#L3483-L4303"
+            }
+          ],
+          "technology": "Markdown parser and JSON",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.native",
+          "parent": "project",
+          "level": 1,
+          "children": [],
+          "inEdges": [
+            "zqug6q"
+          ],
+          "outEdges": [
+            "dd5u41",
+            "w1vplz"
+          ],
+          "title": "IWE graph adapter",
+          "modelRef": "project.native",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "The Python facade calls the compiled _iwe module. PyO3 maps errors and exports retrieve/squash/rename/delete/extract/inline/normalize. Rust loads a liwe Graph, delegates graph operations, applies create/update/remove changes, and renders retrieval frontmatter/body. Normalization stages temporary files before replacing originals."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/iwe.py",
+              "src/agent_memory/_iwe.pyi",
+              "rust/lib.rs",
+              "rust/ops.rs",
+              "rust/render.rs"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/iwe.py",
+              "title": "Source: src/agent_memory/iwe.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/_iwe.pyi",
+              "title": "Source: src/agent_memory/_iwe.pyi"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/lib.rs",
+              "title": "Source: rust/lib.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs",
+              "title": "Source: rust/ops.rs"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/render.rs",
+              "title": "Source: rust/render.rs"
+            }
+          ],
+          "technology": "Python → PyO3 → Rust",
+          "kind": "library"
+        },
+        {
+          "id": "search_tools",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "1o0wpdx"
+          ],
+          "outEdges": [],
+          "title": "ripgrep, zk and probe",
+          "modelRef": "search_tools",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "External tools implement exact text matching, notebook fuzzy search/indexing and ranked search. The owned code chooses roots and interprets outputs."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "CLI JSON / JSONL",
+          "kind": "externalProcess"
+        },
+        {
+          "id": "project.vault",
+          "parent": "project",
+          "level": 1,
+          "children": [],
+          "inEdges": [
+            "1f1zp1t",
+            "dd5u41"
+          ],
+          "outEdges": [],
+          "title": "External-location vault state",
+          "modelRef": "project.vault",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "The repository defines the data layout for Markdown notes/indexes/cards, _meta/projects.toml, _meta/cards.yaml, zk notebook index and Git history. Actual user vault contents live outside this source package."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/operations.py",
+              "src/agent_memory/cards/storage.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L558",
+              "title": "Source: src/agent_memory/operations.py#L526-L558"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py",
+              "title": "Source: src/agent_memory/cards/storage.py"
+            }
+          ],
+          "technology": "Markdown/YAML/TOML plus Git and zk state",
+          "kind": "datastore"
+        },
+        {
+          "id": "liwe",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "w1vplz"
+          ],
+          "outEdges": [],
+          "title": "liwe graph engine",
+          "modelRef": "liwe",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "External Rust crate owns the document graph model and graph edit algorithms; this repository owns its adapters and file-application policy."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "Rust crate liwe 0.3.2",
+          "kind": "externalProcess"
+        }
+      ],
+      "hash": "XKBTgjM7lRjHrSelrPxCiavIVAqF_5tD5oilCT2B5pg"
+    },
+    "card_flow": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Schema, card storage and validation",
+      "id": "card_flow",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "1am5smk",
+          "parent": null,
+          "source": "project.cli",
+          "target": "project.engine.plans",
+          "label": "Dispatches card, queue and plan operations",
+          "relations": [
+            "1225stg"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "atr15m",
+          "parent": null,
+          "source": "project.engine.plans",
+          "target": "project.cards.storage",
+          "label": "Validates and writes card records",
+          "relations": [
+            "101jyd7"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "1l94cqs",
+          "parent": null,
+          "source": "project.engine.plans",
+          "target": "project.cards.integrity",
+          "label": "Validates graph closure and writes DAG/migration",
+          "relations": [
+            "8jg2xb"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "amqq1s",
+          "parent": null,
+          "source": "project.cards.storage",
+          "target": "project.vault",
+          "label": "Persists validated card frontmatter and body",
+          "relations": [
+            "1bnh9xm"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "writes"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project.cli",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "1am5smk"
+          ],
+          "title": "Command registration and presentation",
+          "modelRef": "project.cli",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Cyclopts dispatches memory CRUD, search modes, inspection, maintenance, queue, card, todo, doctor and synchronization commands. Active card schemas add type-specific command groups; command admission checks dependencies and reports typed operation errors."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "entrypoints": [
+              "agent-memory = agent_memory.cli:main",
+              "python -m agent_memory"
+            ],
+            "sourcePaths": [
+              "src/agent_memory/cli.py",
+              "src/agent_memory/__main__.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L810-L881",
+              "title": "Source: src/agent_memory/cli.py#L810-L881"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L988-L1026",
+              "title": "Source: src/agent_memory/cli.py#L988-L1026"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/__main__.py",
+              "title": "Source: src/agent_memory/__main__.py"
+            }
+          ],
+          "technology": "Python / Cyclopts",
+          "kind": "application"
+        },
+        {
+          "id": "project.engine",
+          "parent": null,
+          "level": 0,
+          "children": [
+            "project.engine.plans"
+          ],
+          "inEdges": [
+            "1am5smk"
+          ],
+          "outEdges": [
+            "atr15m",
+            "1l94cqs"
+          ],
+          "title": "Vault operations and shared records",
+          "modelRef": "project.engine",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Coordinates the independent responsibilities below in operations.py; typed scope, visibility, listing and note metadata contracts live in models.py. This is the primary census owner of the large orchestration file. Existing plan/todo/card operations remain implemented alongside the restriction on add_memory(type=plan)."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/operations.py",
+              "src/agent_memory/models.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py",
+              "title": "Source: src/agent_memory/operations.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/models.py",
+              "title": "Source: src/agent_memory/models.py"
+            }
+          ],
+          "technology": "Python",
+          "kind": "library",
+          "depth": 1
+        },
+        {
+          "id": "project.engine.plans",
+          "parent": "project.engine",
+          "level": 1,
+          "children": [],
+          "inEdges": [
+            "1am5smk"
+          ],
+          "outEdges": [
+            "atr15m",
+            "1l94cqs"
+          ],
+          "title": "Plan progress, cards and global queue orchestration",
+          "modelRef": "project.engine.plans",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Updates legacy plan todo trees and computes progress. Routes card CRUD/migration/DAG operations through the configured schema and storage modules. Global queue items use a separate queue-item type and queue root; local card validation distinguishes the project dependency closure from unrelated vault findings."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/agent_memory/operations.py"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L819-L1038",
+              "title": "Source: src/agent_memory/operations.py#L819-L1038"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4306-L4680",
+              "title": "Source: src/agent_memory/operations.py#L4306-L4680"
+            }
+          ],
+          "technology": "Python / structured YAML records",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.cards",
+          "parent": null,
+          "level": 0,
+          "children": [
+            "project.cards.storage",
+            "project.cards.integrity"
+          ],
+          "inEdges": [
+            "atr15m",
+            "1l94cqs"
+          ],
+          "outEdges": [
+            "amqq1s"
+          ],
+          "title": "Schema-driven card system",
+          "modelRef": "project.cards",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Loads global/project/default YAML card schemas and builds Pydantic models; validates field types, statuses, references and container rules before records enter persistent storage."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/cards/loader.py",
+              "src/agent_memory/cards/config.py",
+              "src/agent_memory/cards/factory.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/loader.py",
+              "title": "Source: src/agent_memory/cards/loader.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/config.py",
+              "title": "Source: src/agent_memory/cards/config.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/factory.py",
+              "title": "Source: src/agent_memory/cards/factory.py"
+            }
+          ],
+          "technology": "YAML / Pydantic",
+          "kind": "library",
+          "depth": 1
+        },
+        {
+          "id": "project.cards.storage",
+          "parent": "project.cards",
+          "level": 1,
+          "children": [],
+          "inEdges": [
+            "atr15m"
+          ],
+          "outEdges": [
+            "amqq1s"
+          ],
+          "title": "Card placement and CRUD",
+          "modelRef": "project.cards.storage",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Locates cards by ID, computes parent-dependent file paths, splits and renders YAML frontmatter and Markdown body, validates create/update payloads and performs filesystem writes/deletion."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": "src/agent_memory/cards/storage.py"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py",
+              "title": "Source: src/agent_memory/cards/storage.py"
+            }
+          ],
+          "technology": "Filesystem / YAML",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.cards.integrity",
+          "parent": "project.cards",
+          "level": 1,
+          "children": [],
+          "inEdges": [
+            "1l94cqs"
+          ],
+          "outEdges": [],
+          "title": "Graph, status and containment validation",
+          "modelRef": "project.cards.integrity",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Checks reference existence, containment, dependency cycles, status hierarchy, sibling order, filesystem hierarchy and inherited tags. DAG generation emits dependency, sequence and containment relationships; migration converts source plan files into configured card placement."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/cards/validation.py",
+              "src/agent_memory/cards/dag.py",
+              "src/agent_memory/cards/migration.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/validation.py",
+              "title": "Source: src/agent_memory/cards/validation.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/dag.py",
+              "title": "Source: src/agent_memory/cards/dag.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/migration.py",
+              "title": "Source: src/agent_memory/cards/migration.py"
+            }
+          ],
+          "technology": "Python graph traversal / Mermaid output",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.vault",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "amqq1s"
+          ],
+          "outEdges": [],
+          "title": "External-location vault state",
+          "modelRef": "project.vault",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "The repository defines the data layout for Markdown notes/indexes/cards, _meta/projects.toml, _meta/cards.yaml, zk notebook index and Git history. Actual user vault contents live outside this source package."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/operations.py",
+              "src/agent_memory/cards/storage.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L558",
+              "title": "Source: src/agent_memory/operations.py#L526-L558"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py",
+              "title": "Source: src/agent_memory/cards/storage.py"
+            }
+          ],
+          "technology": "Markdown/YAML/TOML plus Git and zk state",
+          "kind": "datastore"
+        }
+      ],
+      "hash": "AvGBeKf1TYdqSt1eRed1k6rm9aW8pjzX5BMcN1j3eFk"
+    },
+    "sync_flow": {
+      "_type": "element",
+      "tags": null,
+      "links": null,
+      "_stage": "computed",
+      "sourcePath": "model.c4",
+      "description": null,
+      "title": "Git and scheduler lifecycle",
+      "id": "sync_flow",
+      "autoLayout": {
+        "direction": "TB"
+      },
+      "edges": [
+        {
+          "id": "1pom963",
+          "parent": "project",
+          "source": "project.cli",
+          "target": "project.engine.sync",
+          "label": "Dispatches synchronization lifecycle",
+          "relations": [
+            "g723ky"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "In-process call",
+          "kind": "calls"
+        },
+        {
+          "id": "tbym3w",
+          "parent": null,
+          "source": "project.engine.sync",
+          "target": "git",
+          "label": "Commits, fetches, rebases and pushes",
+          "relations": [
+            "1o877b9"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "Git CLI",
+          "kind": "spawns"
+        },
+        {
+          "id": "x7hv13",
+          "parent": null,
+          "source": "project.engine.sync",
+          "target": "systemd",
+          "label": "Writes user scheduling configuration",
+          "relations": [
+            "1porjsv"
+          ],
+          "color": "gray",
+          "line": "dashed",
+          "head": "normal",
+          "technology": "systemd service/timer files",
+          "kind": "configures"
+        }
+      ],
+      "nodes": [
+        {
+          "id": "project",
+          "parent": null,
+          "level": 0,
+          "children": [
+            "project.cli",
+            "project.engine",
+            "project.vault"
+          ],
+          "inEdges": [],
+          "outEdges": [
+            "tbym3w",
+            "x7hv13"
+          ],
+          "title": "agent-memory",
+          "modelRef": "project",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Owns the Python CLI, vault operations, schema-driven card system and Rust adapter."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourceRevision": "492bb1e4699ce821c9892165dd1b3c432bf9663c",
+            "inspectedDate": "2026-12-11",
+            "sourcePaths": [
+              "pyproject.toml",
+              "Cargo.toml"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml",
+              "title": "Source: pyproject.toml"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml",
+              "title": "Source: Cargo.toml"
+            }
+          ],
+          "kind": "repository",
+          "depth": 2
+        },
+        {
+          "id": "project.cli",
+          "parent": "project",
+          "level": 1,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [
+            "1pom963"
+          ],
+          "title": "Command registration and presentation",
+          "modelRef": "project.cli",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Cyclopts dispatches memory CRUD, search modes, inspection, maintenance, queue, card, todo, doctor and synchronization commands. Active card schemas add type-specific command groups; command admission checks dependencies and reports typed operation errors."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "entrypoints": [
+              "agent-memory = agent_memory.cli:main",
+              "python -m agent_memory"
+            ],
+            "sourcePaths": [
+              "src/agent_memory/cli.py",
+              "src/agent_memory/__main__.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L810-L881",
+              "title": "Source: src/agent_memory/cli.py#L810-L881"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L988-L1026",
+              "title": "Source: src/agent_memory/cli.py#L988-L1026"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/__main__.py",
+              "title": "Source: src/agent_memory/__main__.py"
+            }
+          ],
+          "technology": "Python / Cyclopts",
+          "kind": "application"
+        },
+        {
+          "id": "project.engine",
+          "parent": "project",
+          "level": 1,
+          "children": [
+            "project.engine.sync"
+          ],
+          "inEdges": [
+            "1pom963"
+          ],
+          "outEdges": [
+            "tbym3w",
+            "x7hv13"
+          ],
+          "title": "Vault operations and shared records",
+          "modelRef": "project.engine",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Coordinates the independent responsibilities below in operations.py; typed scope, visibility, listing and note metadata contracts live in models.py. This is the primary census owner of the large orchestration file. Existing plan/todo/card operations remain implemented alongside the restriction on add_memory(type=plan)."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/operations.py",
+              "src/agent_memory/models.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py",
+              "title": "Source: src/agent_memory/operations.py"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/models.py",
+              "title": "Source: src/agent_memory/models.py"
+            }
+          ],
+          "technology": "Python",
+          "kind": "library",
+          "depth": 1
+        },
+        {
+          "id": "project.engine.sync",
+          "parent": "project.engine",
+          "level": 2,
+          "children": [],
+          "inEdges": [
+            "1pom963"
+          ],
+          "outEdges": [
+            "tbym3w",
+            "x7hv13"
+          ],
+          "title": "Git synchronization and timer lifecycle",
+          "modelRef": "project.engine.sync",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Commits changed vault paths, fetches and rebases onto origin, pushes successful synchronization and records sync-state JSON. On rebase conflict it first aborts rebase, creates a conflict branch at the preserved pre-rebase head, pushes that branch and then resets the working branch to origin. Creates/removes user systemd service/timer files and enablement symlinks; it does not implement Git or the systemd scheduler."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "state": "sync-state.json and generated user service/timer files",
+            "sourcePaths": "src/agent_memory/operations.py"
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1844-L2261",
+              "title": "Source: src/agent_memory/operations.py#L1844-L2261"
+            }
+          ],
+          "technology": "Git subprocess and systemd unit files",
+          "kind": "subsystem"
+        },
+        {
+          "id": "project.vault",
+          "parent": "project",
+          "level": 1,
+          "children": [],
+          "inEdges": [],
+          "outEdges": [],
+          "title": "External-location vault state",
+          "modelRef": "project.vault",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "The repository defines the data layout for Markdown notes/indexes/cards, _meta/projects.toml, _meta/cards.yaml, zk notebook index and Git history. Actual user vault contents live outside this source package."
+          },
+          "tags": [
+            "owned"
+          ],
+          "metadata": {
+            "sourcePaths": [
+              "src/agent_memory/operations.py",
+              "src/agent_memory/cards/storage.py"
+            ]
+          },
+          "links": [
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L558",
+              "title": "Source: src/agent_memory/operations.py#L526-L558"
+            },
+            {
+              "url": "https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py",
+              "title": "Source: src/agent_memory/cards/storage.py"
+            }
+          ],
+          "technology": "Markdown/YAML/TOML plus Git and zk state",
+          "kind": "datastore"
+        },
+        {
+          "id": "git",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "tbym3w"
+          ],
+          "outEdges": [],
+          "title": "Git and origin remote",
+          "modelRef": "git",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "Git owns commits, fetch, rebase, conflict operations and transport authentication."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "Git CLI",
+          "kind": "externalProcess"
+        },
+        {
+          "id": "systemd",
+          "parent": null,
+          "level": 0,
+          "children": [],
+          "inEdges": [
+            "x7hv13"
+          ],
+          "outEdges": [],
+          "title": "User systemd scheduler",
+          "modelRef": "systemd",
+          "shape": "rectangle",
+          "color": "primary",
+          "style": {
+            "opacity": 15,
+            "size": "md"
+          },
+          "description": {
+            "txt": "External scheduler interprets generated service/timer units and invokes python -m agent_memory sync run."
+          },
+          "tags": [
+            "external"
+          ],
+          "technology": "systemd user units",
+          "kind": "externalProcess"
+        }
+      ],
+      "hash": "qiDrwKXZ3fQmWEXpAMOzAWhPInTk-RFZfJ_FDfzy7hM"
+    }
+  },
+  "deployments": {
+    "elements": {},
+    "relations": {}
+  },
+  "imports": {},
+  "manualLayouts": {}
+}

@@ -1,0 +1,6 @@
+{
+  "$schema": "https://likec4.dev/schemas/config.json",
+  "name": "agent-memory",
+  "title": "agent-memory architecture",
+  "description": "Source architecture at 492bb1e4699ce821c9892165dd1b3c432bf9663c"
+}

@@ -1,5 +1,7 @@
 # agent-memory
 
+[Architecture map](ARCHITECTURE.md) — implemented subsystems, source references, diagrams and machine-readable model.
+
 `agent-memory` is a global and project-scoped Markdown memory database for agents.
 It stores reusable project knowledge as plain files in an IWE-backed vault. Use itree to select work and Spec Kit to plan it on the owning GitHub issue.
 

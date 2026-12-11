@@ -1,0 +1,448 @@
+// Generated documentation of the inspected source revision; edit this standard LikeC4 model as source.
+specification {
+  element repository
+  element application
+  element library
+  element subsystem
+  element datastore
+  element externalProcess
+  element externalService
+  element actor
+  tag owned
+  tag upstream
+  tag external
+  tag generated
+  tag build
+  tag test
+  tag legacy
+  relationship calls
+  relationship delegates
+  relationship reads
+  relationship writes
+  relationship spawns
+  relationship configures
+}
+
+model {
+  project = repository "agent-memory" {
+    #owned
+    description "Owns the Python CLI, vault operations, schema-driven card system and Rust adapter."
+    metadata {
+      sourceRevision "492bb1e4699ce821c9892165dd1b3c432bf9663c"
+      inspectedDate "2026-12-11"
+      sourcePaths ["pyproject.toml", "Cargo.toml"]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml "Source: pyproject.toml"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml "Source: Cargo.toml"
+    cli = application "Command registration and presentation" {
+      #owned
+      description "Cyclopts dispatches memory CRUD, search modes, inspection, maintenance, queue, card, todo, doctor and synchronization commands. Active card schemas add type-specific command groups; command admission checks dependencies and reports typed operation errors."
+      technology "Python / Cyclopts"
+      metadata {
+        entrypoints ["agent-memory = agent_memory.cli:main", "python -m agent_memory"]
+        sourcePaths ["src/agent_memory/cli.py", "src/agent_memory/__main__.py"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L810-L881 "Source: src/agent_memory/cli.py#L810-L881"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L988-L1026 "Source: src/agent_memory/cli.py#L988-L1026"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/__main__.py "Source: src/agent_memory/__main__.py"
+    }
+    engine = library "Vault operations and shared records" {
+      #owned
+      description "Coordinates the independent responsibilities below in operations.py; typed scope, visibility, listing and note metadata contracts live in models.py. This is the primary census owner of the large orchestration file. Existing plan/todo/card operations remain implemented alongside the restriction on add_memory(type=plan)."
+      technology "Python"
+      metadata {
+        sourcePaths ["src/agent_memory/operations.py", "src/agent_memory/models.py"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py "Source: src/agent_memory/operations.py"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/models.py "Source: src/agent_memory/models.py"
+      binding = subsystem "Vault initialization and project binding" {
+        #owned
+        description "Initializes Git/zk-backed vaults, root and section indexes, card schema defaults and project registry; binds repository .agents/.hermes symlinks and writes an AGENTS pointer. Resolves project configuration from those links, including a primary-worktree fallback; global resolution accepts AGENT_MEMORY_VAULT."
+        technology "Filesystem, symlinks, TOML"
+        metadata {
+          sourcePaths ["src/agent_memory/operations.py"]
+        }
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L632 "Source: src/agent_memory/operations.py#L526-L632"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2291-L2411 "Source: src/agent_memory/operations.py#L2291-L2411"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2738-L2859 "Source: src/agent_memory/operations.py#L2738-L2859"
+      }
+      note_lifecycle = subsystem "Memory lifecycle and index reconciliation" {
+        #owned
+        description "Creates, revises, promotes/moves, splits, merges and deletes notes while keeping index links, frontmatter and backlinks consistent. Deletion has explicit blocked/orphan/repoint dispositions. Normalization reconciles OKF metadata before native graph rendering; mutations stage and commit affected vault paths."
+        technology "Markdown, YAML frontmatter"
+        metadata {
+          sourcePaths ["src/agent_memory/operations.py"]
+        }
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L635-L816 "Source: src/agent_memory/operations.py#L635-L816"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1065-L1109 "Source: src/agent_memory/operations.py#L1065-L1109"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1607-L1754 "Source: src/agent_memory/operations.py#L1607-L1754"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3311-L3480 "Source: src/agent_memory/operations.py#L3311-L3480"
+      }
+      search = subsystem "Scoped search and ranking" {
+        #owned
+        description "Combines key matches, ripgrep exact text, zk fuzzy matches and probe ranked search. Deduplicates by memory key, filters active/archived visibility, budgets ranked results across selected roots and reports skipped files separately from scored results."
+        technology "Subprocess JSON/JSONL parsing"
+        metadata {
+          sourcePaths ["src/agent_memory/operations.py"]
+        }
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1112-L1313 "Source: src/agent_memory/operations.py#L1112-L1313"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1385-L1584 "Source: src/agent_memory/operations.py#L1385-L1584"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2950-L2959 "Source: src/agent_memory/operations.py#L2950-L2959"
+      }
+      inspection = subsystem "Graph inspection, export and diagnostics" {
+        #owned
+        description "Scans notes/indexes into typed findings; reports overview, schema, paths, trees, links, outlines, statistics and recent notes. Parses Markdown and wikilinks, rewrites links, checks broken targets, and exports a graph-shaped JSON result. doctor includes dependency, binding and card findings."
+        technology "Markdown parser and JSON"
+        metadata {
+          sourcePaths ["src/agent_memory/operations.py"]
+        }
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1757-L1833 "Source: src/agent_memory/operations.py#L1757-L1833"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3154-L3271 "Source: src/agent_memory/operations.py#L3154-L3271"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L3483-L4303 "Source: src/agent_memory/operations.py#L3483-L4303"
+      }
+      plans = subsystem "Plan progress, cards and global queue orchestration" {
+        #owned
+        description "Updates legacy plan todo trees and computes progress. Routes card CRUD/migration/DAG operations through the configured schema and storage modules. Global queue items use a separate queue-item type and queue root; local card validation distinguishes the project dependency closure from unrelated vault findings."
+        technology "Python / structured YAML records"
+        metadata {
+          sourcePaths ["src/agent_memory/operations.py"]
+        }
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L819-L1038 "Source: src/agent_memory/operations.py#L819-L1038"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4306-L4680 "Source: src/agent_memory/operations.py#L4306-L4680"
+      }
+      sync = subsystem "Git synchronization and timer lifecycle" {
+        #owned
+        description "Commits changed vault paths, fetches and rebases onto origin, pushes successful synchronization and records sync-state JSON. On rebase conflict it first aborts rebase, creates a conflict branch at the preserved pre-rebase head, pushes that branch and then resets the working branch to origin. Creates/removes user systemd service/timer files and enablement symlinks; it does not implement Git or the systemd scheduler."
+        technology "Git subprocess and systemd unit files"
+        metadata {
+          state "sync-state.json and generated user service/timer files"
+          sourcePaths ["src/agent_memory/operations.py"]
+        }
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1844-L2261 "Source: src/agent_memory/operations.py#L1844-L2261"
+      }
+    }
+    cards = library "Schema-driven card system" {
+      #owned
+      description "Loads global/project/default YAML card schemas and builds Pydantic models; validates field types, statuses, references and container rules before records enter persistent storage."
+      technology "YAML / Pydantic"
+      metadata {
+        sourcePaths ["src/agent_memory/cards/loader.py", "src/agent_memory/cards/config.py", "src/agent_memory/cards/factory.py"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/loader.py "Source: src/agent_memory/cards/loader.py"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/config.py "Source: src/agent_memory/cards/config.py"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/factory.py "Source: src/agent_memory/cards/factory.py"
+      storage = subsystem "Card placement and CRUD" {
+        #owned
+        description "Locates cards by ID, computes parent-dependent file paths, splits and renders YAML frontmatter and Markdown body, validates create/update payloads and performs filesystem writes/deletion."
+        technology "Filesystem / YAML"
+        metadata {
+          sourcePaths ["src/agent_memory/cards/storage.py"]
+        }
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py "Source: src/agent_memory/cards/storage.py"
+      }
+      integrity = subsystem "Graph, status and containment validation" {
+        #owned
+        description "Checks reference existence, containment, dependency cycles, status hierarchy, sibling order, filesystem hierarchy and inherited tags. DAG generation emits dependency, sequence and containment relationships; migration converts source plan files into configured card placement."
+        technology "Python graph traversal / Mermaid output"
+        metadata {
+          sourcePaths ["src/agent_memory/cards/validation.py", "src/agent_memory/cards/dag.py", "src/agent_memory/cards/migration.py"]
+        }
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/validation.py "Source: src/agent_memory/cards/validation.py"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/dag.py "Source: src/agent_memory/cards/dag.py"
+        link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/migration.py "Source: src/agent_memory/cards/migration.py"
+      }
+    }
+    native = library "IWE graph adapter" {
+      #owned
+      description "The Python facade calls the compiled _iwe module. PyO3 maps errors and exports retrieve/squash/rename/delete/extract/inline/normalize. Rust loads a liwe Graph, delegates graph operations, applies create/update/remove changes, and renders retrieval frontmatter/body. Normalization stages temporary files before replacing originals."
+      technology "Python → PyO3 → Rust"
+      metadata {
+        sourcePaths ["src/agent_memory/iwe.py", "src/agent_memory/_iwe.pyi", "rust/lib.rs", "rust/ops.rs", "rust/render.rs"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/iwe.py "Source: src/agent_memory/iwe.py"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/_iwe.pyi "Source: src/agent_memory/_iwe.pyi"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/lib.rs "Source: rust/lib.rs"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs "Source: rust/ops.rs"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/render.rs "Source: rust/render.rs"
+    }
+    defaults = subsystem "Bundled configuration and agent instructions" {
+      #owned
+      description "Ships default global settings and card schema plus agent-memory and vault-maintenance skill text. Operations load these with importlib.resources and expose skill text through maintain skill; they are runtime resources rather than a separate service."
+      technology "TOML, YAML, Markdown resources"
+      metadata {
+        sourcePaths ["src/agent_memory/defaults/global.toml", "src/agent_memory/defaults/cards.yaml", "src/agent_memory/operations.py"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/defaults/global.toml "Source: src/agent_memory/defaults/global.toml"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/defaults/cards.yaml "Source: src/agent_memory/defaults/cards.yaml"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L272-L340 "Source: src/agent_memory/operations.py#L272-L340"
+    }
+    vault = datastore "External-location vault state" {
+      #owned
+      description "The repository defines the data layout for Markdown notes/indexes/cards, _meta/projects.toml, _meta/cards.yaml, zk notebook index and Git history. Actual user vault contents live outside this source package."
+      technology "Markdown/YAML/TOML plus Git and zk state"
+      metadata {
+        sourcePaths ["src/agent_memory/operations.py", "src/agent_memory/cards/storage.py"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L558 "Source: src/agent_memory/operations.py#L526-L558"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py "Source: src/agent_memory/cards/storage.py"
+    }
+    build = subsystem "Packaging and tool provisioning" {
+      #owned
+      #build
+      description "Maturin builds the PyO3 extension and packages src/agent_memory; Cargo pins liwe and PyO3 requirements. Just recipes provision the CLI, ripgrep, zk and probe and delegate Python QC to ai-review-ci. A scheduled/manual GitHub workflow delegates the ambient tier to the reusable ai-review-ci QC workflow with read-only contents/issues permissions."
+      technology "Maturin / Cargo / uv / Just"
+      metadata {
+        sourcePaths ["pyproject.toml", "Cargo.toml", "justfile", ".github/workflows/ambient.yml"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml "Source: pyproject.toml"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml "Source: Cargo.toml"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/justfile "Source: justfile"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.github/workflows/ambient.yml "Source: .github/workflows/ambient.yml"
+    }
+    tests = subsystem "CLI and card/native regression suites" {
+      #owned
+      #test
+      description "Tests exercise CLI workflows, graph links, card storage/schema/validation parity, migration, DAGs, plan fields, project binding, lifecycle and packaging. These sources are test evidence areas, not production subsystems."
+      technology "pytest"
+      metadata {
+        sourcePaths ["tests/test_cli_workflows.py", "tests/test_card_validation_parity.py", "tests/test_project_binding_index_independence.py"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_cli_workflows.py "Source: tests/test_cli_workflows.py"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_card_validation_parity.py "Source: tests/test_card_validation_parity.py"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_project_binding_index_independence.py "Source: tests/test_project_binding_index_independence.py"
+    }
+    workflow = subsystem "Installed development scaffolding" {
+      #upstream
+      #build
+      description "Installed Spec Kit shell/PowerShell scripts, templates, integration metadata and workflow resources are inherited development support. The skills/agent-memory path is an integration link to the memory instructions."
+      technology "Spec Kit scripts and templates"
+      metadata {
+        sourcePaths [".specify/scripts/bash/common.sh", ".specify/integration.json"]
+      }
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.specify/scripts/bash/common.sh "Source: .specify/scripts/bash/common.sh"
+      link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.specify/integration.json "Source: .specify/integration.json"
+    }
+  }
+  liwe = externalProcess "liwe graph engine" {
+    #external
+    description "External Rust crate owns the document graph model and graph edit algorithms; this repository owns its adapters and file-application policy."
+    technology "Rust crate liwe 0.3.2"
+  }
+  search_tools = externalProcess "ripgrep, zk and probe" {
+    #external
+    description "External tools implement exact text matching, notebook fuzzy search/indexing and ranked search. The owned code chooses roots and interprets outputs."
+    technology "CLI JSON / JSONL"
+  }
+  git = externalProcess "Git and origin remote" {
+    #external
+    description "Git owns commits, fetch, rebase, conflict operations and transport authentication."
+    technology "Git CLI"
+  }
+  systemd = externalProcess "User systemd scheduler" {
+    #external
+    description "External scheduler interprets generated service/timer units and invokes python -m agent_memory sync run."
+    technology "systemd user units"
+  }
+  qc = externalProcess "ai-review-ci" {
+    #external
+    description "External shared Python QC profile invoked by Just recipes."
+    technology "Just"
+  }
+
+  project.cli .calls project.engine.binding "Initializes and resolves vault/project context" {
+    technology "In-process call"
+    metadata {
+      evidence ["init_project_command -> init_project; maintain_init_global -> init_global_vault."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L150-L181 "Evidence: src/agent_memory/cli.py#L150-L181"
+  }
+
+  project.cli .calls project.engine.note_lifecycle "Dispatches note mutations and graph maintenance" {
+    technology "In-process call"
+    metadata {
+      evidence ["add/update/delete/retrieve/maintain callbacks call operations functions."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L184-L256 "Evidence: src/agent_memory/cli.py#L184-L256"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L512-L560 "Evidence: src/agent_memory/cli.py#L512-L560"
+  }
+
+  project.cli .calls project.engine.search "Dispatches search modes" {
+    technology "In-process call"
+    metadata {
+      evidence ["search_default/search_content_command/search_metadata_command/search_keys_command call the corresponding search functions."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L308-L370 "Evidence: src/agent_memory/cli.py#L308-L370"
+  }
+
+  project.cli .calls project.engine.inspection "Dispatches inspection and doctor" {
+    technology "In-process call"
+    metadata {
+      evidence ["inspect_commands registry and doctor_command select inspection operations."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L373-L509 "Evidence: src/agent_memory/cli.py#L373-L509"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L810-L862 "Evidence: src/agent_memory/cli.py#L810-L862"
+  }
+
+  project.cli .calls project.engine.plans "Dispatches card, queue and plan operations" {
+    technology "In-process call"
+    metadata {
+      evidence ["card_* and queue_* commands plus generated card groups route to operations."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L601-L747 "Evidence: src/agent_memory/cli.py#L601-L747"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L865-L881 "Evidence: src/agent_memory/cli.py#L865-L881"
+  }
+
+  project.cli .calls project.engine.sync "Dispatches synchronization lifecycle" {
+    technology "In-process call"
+    metadata {
+      evidence ["sync run/status/install/enable/disable/remove callbacks call sync operations."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cli.py#L750-L779 "Evidence: src/agent_memory/cli.py#L750-L779"
+  }
+
+  project.engine.binding .reads project.defaults "Reads packaged initialization defaults" {
+    technology "In-process call"
+    metadata {
+      evidence ["default_cards_schema_text and starter_config read importlib.resources."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L326-L340 "Evidence: src/agent_memory/operations.py#L326-L340"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L478-L523 "Evidence: src/agent_memory/operations.py#L478-L523"
+  }
+
+  project.engine.binding .writes project.vault "Creates vault indexes, schema and registry" {
+    technology "In-process call"
+    metadata {
+      evidence ["init_global_vault and init_project write root/section indexes and project registry."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L526-L632 "Evidence: src/agent_memory/operations.py#L526-L632"
+  }
+
+  project.engine.note_lifecycle .delegates project.native "Delegates graph-preserving document edits" {
+    technology "In-process call"
+    metadata {
+      evidence ["retrieve_memory -> iwe.retrieve; deletion -> iwe.delete; move/split/merge use rename/extract/inline."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1065-L1109 "Evidence: src/agent_memory/operations.py#L1065-L1109"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1607-L1754 "Evidence: src/agent_memory/operations.py#L1607-L1754"
+  }
+
+  project.native .delegates liwe "Calls external graph algorithms" {
+    technology "Rust library call"
+    metadata {
+      evidence ["Graph::from_path and liwe_rename/liwe_delete; DocumentReader::retrieve_many; normalize exports Graph."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs#L42-L138 "Evidence: rust/ops.rs#L42-L138"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs#L282-L347 "Evidence: rust/ops.rs#L282-L347"
+  }
+
+  project.native .writes project.vault "Applies graph changes to Markdown files" {
+    technology "In-process call"
+    metadata {
+      evidence ["apply_changes removes/creates/updates document files; normalize stages then renames."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs#L59-L90 "Evidence: rust/ops.rs#L59-L90"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/rust/ops.rs#L282-L347 "Evidence: rust/ops.rs#L282-L347"
+  }
+
+  project.engine.search .spawns search_tools "Runs exact, fuzzy and ranked search" {
+    technology "Subprocess"
+    metadata {
+      evidence ["run_ripgrep_search; zk_search_root; probe_search_root invoke external commands and parse output."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1453-L1520 "Evidence: src/agent_memory/operations.py#L1453-L1520"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2950-L2959 "Evidence: src/agent_memory/operations.py#L2950-L2959"
+  }
+
+  project.engine.plans .calls project.cards "Loads active schema and constructs card models" {
+    technology "In-process call"
+    metadata {
+      evidence ["load_card_system -> load_card_system_config/build_card_models."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4306-L4319 "Evidence: src/agent_memory/operations.py#L4306-L4319"
+  }
+
+  project.engine.plans .calls project.cards.storage "Validates and writes card records" {
+    technology "In-process call"
+    metadata {
+      evidence ["add_card/add_queue_item -> create_card; update_card_record -> write_card_updates."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4406-L4553 "Evidence: src/agent_memory/operations.py#L4406-L4553"
+  }
+
+  project.engine.plans .calls project.cards.integrity "Validates graph closure and writes DAG/migration" {
+    technology "In-process call"
+    metadata {
+      evidence ["validate_card_records -> validate_cards; write_card_dag -> render_dag; migrate_cards -> migrate_plans."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L4630-L4680 "Evidence: src/agent_memory/operations.py#L4630-L4680"
+  }
+
+  project.cards.storage .writes project.vault "Persists validated card frontmatter and body" {
+    technology "In-process call"
+    metadata {
+      evidence ["create_card/update_card write_text; delete_card unlinks the located path."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/cards/storage.py#L106-L173 "Evidence: src/agent_memory/cards/storage.py#L106-L173"
+  }
+
+  project.engine.sync .spawns git "Commits, fetches, rebases and pushes" {
+    technology "Git CLI"
+    metadata {
+      evidence ["commit_vault_changes; sync_vault; push_sync_conflict_branch invoke git subprocesses."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L1844-L1869 "Evidence: src/agent_memory/operations.py#L1844-L1869"
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2205-L2261 "Evidence: src/agent_memory/operations.py#L2205-L2261"
+  }
+
+  project.engine.sync .configures systemd "Writes user scheduling configuration" {
+    technology "systemd service/timer files"
+    metadata {
+      evidence ["render_sync_service emits python -m agent_memory sync run; install writes units and enable creates timer-wants symlink."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/src/agent_memory/operations.py#L2074-L2143 "Evidence: src/agent_memory/operations.py#L2074-L2143"
+  }
+
+  project.build .spawns qc "Delegates shared quality checks" {
+    technology "Just"
+    metadata {
+      evidence ["test-commit/test-push/test-ci invoke ai-review-ci/justfiles/python.just."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/justfile#L35-L59 "Evidence: justfile#L35-L59"
+  }
+
+  project.build .delegates qc "Schedules the external ambient quality workflow" {
+    technology "GitHub Actions reusable workflow"
+    metadata {
+      evidence ["ambient.yml schedule is 0 7 * * *; jobs.ambient uses ai-review-ci/_qc.yml@main with tier ambient and profile python."]
+    }
+    link https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/.github/workflows/ambient.yml "Evidence: .github/workflows/ambient.yml"
+  }
+}
+
+views {
+  view index {
+    title "Repository and external boundaries"
+    include project, liwe, search_tools, git, systemd, qc
+    autoLayout TopBottom
+  }
+  view subsystems {
+    title "Implemented subsystem responsibilities"
+    include project.cli, project.engine, project.cards, project.native, project.defaults, project.vault, project.build, project.tests, project.workflow
+    autoLayout TopBottom
+  }
+  view memory_flow {
+    title "Memory, search and graph boundaries"
+    include project.cli, project.engine.binding, project.engine.note_lifecycle, project.engine.search, project.engine.inspection, project.native, project.vault, liwe, search_tools
+    autoLayout TopBottom
+  }
+  view card_flow {
+    title "Schema, card storage and validation"
+    include project.cli, project.engine.plans, project.cards, project.cards.storage, project.cards.integrity, project.vault
+    autoLayout TopBottom
+  }
+  view sync_flow {
+    title "Git and scheduler lifecycle"
+    include project.cli, project.engine.sync, project.vault, git, systemd
+    autoLayout TopBottom
+  }
+}
