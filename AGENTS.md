@@ -9,6 +9,10 @@
 > task IDs, order, prerequisites, acceptance criteria and evidence. Verify the transfer
 > on the issue before retiring the old tracker. An open obligation stays open.
 
+The repository constitution is `.specify/memory/constitution.md`. The development
+feedback loop is `specs/000-feedback-loop/spec.md`; the shipped CLI baseline is
+`specs/001-memory-cli/spec.md`.
+
 <!-- agent-memory:start -->
 # Agent memory
 

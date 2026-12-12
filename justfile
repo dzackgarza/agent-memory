@@ -39,7 +39,7 @@ test-commit:
     set -euo pipefail
     just -f "$HOME/ai-review-ci/justfiles/python.just" -d . test-commit
 
-[doc("Run the full Python test suite before pushing.")]
+[doc("Run push-tier syntax checks of outgoing files through the central implementation.")]
 [private]
 test-push:
     #!/usr/bin/env bash
