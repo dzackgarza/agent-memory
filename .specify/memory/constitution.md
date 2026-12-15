@@ -34,7 +34,11 @@ The wrapper owns only project detection, scoping, templates, command
 composition, output parsing, failure classification and invocation
 parameters. It does not implement a database, embedding stack, parser,
 backlink engine or MCP layer [DT §1, §6]. New capability is composed from
-those tools before any owned implementation is considered.
+those tools before any owned implementation is considered. Read-only CLI
+navigation and export may project Markdown link occurrences directly when
+the pinned IWE binding lacks the required raw-source, ordering or lazy-read
+behavior; the owning feature records the measured gap, and the projection
+creates neither a mutation path nor a second backlink engine.
 
 ### M2. Plain files are the authority
 
@@ -93,4 +97,4 @@ Amend in place with a version bump: MAJOR when a principle is removed or
 reversed, MINOR when one is added or materially expanded, PATCH for
 clarifications.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-12
+**Version**: 1.1.0 | **Ratified**: 2026-12-12 | **Last Amended**: 2026-12-15

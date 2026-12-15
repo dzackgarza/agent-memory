@@ -162,7 +162,11 @@ errors with the next step.
   indexes MUST be rebuildable from it.
 - **FR-002**: Graph, read and rename/delete/edit operations MUST go through
   IWE (`liwe`); search MUST go through ripgrep, zk and Probe; sync through Git;
-  scheduling through user systemd.
+  scheduling through user systemd. Read-only CLI navigation and export MAY
+  project raw Markdown link occurrences directly when the pinned IWE binding
+  lacks the required raw-source, ordering or lazy-read behavior; the owning
+  feature MUST record the measured gap, and the projection MUST NOT create a
+  mutation path, persistent graph or second backlink engine.
 - **FR-003**: Project identity MUST resolve origin → git root name → explicit
   `--project-id`.
 - **FR-004**: `retrieve` MUST require a full vault-relative key.
@@ -170,9 +174,19 @@ errors with the next step.
   metadata.
 - **FR-006**: `inspect` and `search` MUST NOT mutate the vault.
 - **FR-007**: Each write MUST commit only its own paths and roll back on
-  commit failure.
+  commit failure. `maintain normalize` MUST restore pre-invocation bytes or
+  absence for every path it changes when any failure occurs after writes
+  begin, MUST preserve unrelated edits and MUST create no unintended commit.
 - **FR-008**: Commands MUST run the startup dependency gate before command
   logic and report missing tools as structured errors.
+- **FR-009**: Automatic vault synchronization MUST commit and publish manual
+  vault edits, preserve both versions of same-line divergence with recoverable
+  conflict handoff, continue main-branch synchronization after divergence and
+  report synchronization status honestly.
+- **FR-010**: Live work-tracking capabilities and the portable Markdown
+  knowledge vault MUST NOT be removed until an inventory of actual callers and
+  moved records verifies transfer of every open obligation with its IDs,
+  order, prerequisites, acceptance criteria and evidence.
 
 ## Key Entities
 
@@ -199,5 +213,17 @@ above:
   Markdown parser, one search context, one command registry, one note-link
   relation, Pydantic wire contract, schema-derived card relationships.
 - [#131](https://github.com/dzackgarza/agent-memory/issues/131): simplify
-  vault link, sync and work tracking.
+  vault link, sync and work tracking under its corrected scope and issue #6.
 - Reinvention audit row in [dzackgarza/ai#78](https://github.com/dzackgarza/ai/issues/78).
+
+## Ownership remediation plans
+
+Each independent ownership work unit has a canonical feature plan:
+
+- [specs/002-card-relationship-model/spec.md](../002-card-relationship-model/spec.md) — #125
+- [specs/003-note-wire-contract/spec.md](../003-note-wire-contract/spec.md) — #126
+- [specs/004-note-link-relation/spec.md](../004-note-link-relation/spec.md) — #127
+- [specs/005-command-registry/spec.md](../005-command-registry/spec.md) — #128
+- [specs/006-search-context/spec.md](../006-search-context/spec.md) — #129
+- [specs/007-okf-index-editing/spec.md](../007-okf-index-editing/spec.md) — #130
+- [specs/008-link-sync-work-tracking/spec.md](../008-link-sync-work-tracking/spec.md) — #131

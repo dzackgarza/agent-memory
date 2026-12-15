@@ -177,6 +177,29 @@ Search and indexing delegate to ripgrep, zk and probe; Git synchronization and s
 
 The native extension and Python package share a Maturin/Cargo build. The Just install recipes prepare external tools; QC delegates to ai-review-ci. Tracked tests cover the CLI, native graph semantics, card rules/storage, status lifecycle, migration, packaging and project binding. They were inspected as test areas without running vault mutations or external synchronization. [pyproject.toml](https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/pyproject.toml); [Cargo.toml](https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/Cargo.toml); [justfile](https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/justfile); [tests/test_cli_workflows.py](https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_cli_workflows.py); [tests/test_card_validation_parity.py](https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_card_validation_parity.py); [tests/test_project_binding_index_independence.py](https://github.com/dzackgarza/agent-memory/blob/492bb1e4699ce821c9892165dd1b3c432bf9663c/tests/test_project_binding_index_independence.py)
 
+## Ownership remediation plans
+
+The checked-in implementation above remains current until the linked work
+units land. Canonical specs, plans and tasks for the deduplicated ownership
+issues are:
+
+| Issue | Feature |
+| --- | --- |
+| #125 | `specs/002-card-relationship-model/` |
+| #126 | `specs/003-note-wire-contract/` |
+| #127 | `specs/004-note-link-relation/` |
+| #128 | `specs/005-command-registry/` |
+| #129 | `specs/006-search-context/` |
+| #130 | `specs/007-okf-index-editing/` |
+| #131 | `specs/008-link-sync-work-tracking/` |
+
+The plans preserve the portable Markdown vault, card/work-tracking records
+until verified transfer, the `liwe` mutation/retrieve boundary and the
+existing synchronization contract. #127 records any pinned IWE read-only
+projection gap; #130 keeps the complete normalization failure boundary under
+baseline SC-002; #131 keeps live work tracking until a verified inventory and
+obligation transfer.
+
 ## Source coverage
 
 The pinned tracked tree contains **99 paths**. The source census contains **85 implementation, configuration, build, test, and runtime-content paths**. The remaining **14 paths** are classified explicitly below. Counts come from the complete tracked tree before source filtering; this is ownership coverage, not a claim that every line was executed or individually inspected.
