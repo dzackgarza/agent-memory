@@ -15,6 +15,12 @@ unmerged entries. Preserve later changes when restoring the main branch.
 Report the published commit and the current working tree state separately.
 Exercise both with real Git repositories in `tests/test_sync_contract.py`.
 
+### SYNC002 — Isolate CLI state in tests
+
+A temporary clone still shares the user's sync status file by default.
+Give each CLI test its own `XDG_STATE_HOME`. Check the saved success and
+conflict records inside that directory.
+
 A policy has a category, a stable identifier, a bad contribution and its good replacement:
 
 ```text

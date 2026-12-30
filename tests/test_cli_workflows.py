@@ -71,6 +71,11 @@ ZK_TEMP_DIR = tempfile.TemporaryDirectory(prefix="agent-memory-zk-")
 ZK_BIN_DIR = Path(ZK_TEMP_DIR.name)
 
 
+@pytest.fixture(autouse=True)
+def isolated_cli_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
+
+
 def ensure_zk_binary() -> Path:
     zk_path = ZK_BIN_DIR / "zk"
     if zk_path.is_file():
