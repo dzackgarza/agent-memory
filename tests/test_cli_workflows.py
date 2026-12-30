@@ -2480,6 +2480,10 @@ def test_sync_run_commits_and_pushes_vault_worktree_changes(tmp_path: Path) -> N
     assert git_status_lines(workspace.vault) == set()
     assert remote_head == local_head
     assert git_output(workspace.vault, "show", "--no-patch", "--format=%s", "HEAD") == "Auto-sync vault changes"
+    state_home = tmp_path / "xdg-state"
+    saved = json.loads((state_home / "agent-memory" / "sync-state.json").read_text(encoding="utf-8"))
+    attempt: JsonObject = {"result": result, "status": "success"}
+    assert saved == expected_sync_state({"XDG_STATE_HOME": str(state_home)}, last_attempt=attempt, last_success=attempt)
 
 
 def test_sync_status_reports_vault_git_state_and_dirty_paths(tmp_path: Path) -> None:
@@ -2745,6 +2749,10 @@ def test_sync_run_pushes_conflict_branch_and_restores_main_when_rebase_conflicts
     assert git_output(remote, "rev-parse", f"refs/heads/{conflict_branch}") == conflict_head
     assert git_output(remote, "show", f"{branch}:{conflict_path}") == "# Auto Sync Conflict Proof\n\nremote branch text"
     assert git_output(remote, "show", f"{conflict_branch}:{conflict_path}") == "# Auto Sync Conflict Proof\n\nlocal branch text"
+    state_home = tmp_path / "xdg-state"
+    saved = json.loads((state_home / "agent-memory" / "sync-state.json").read_text(encoding="utf-8"))
+    attempt: JsonObject = {"result": result, "status": "conflict_branch_pushed"}
+    assert saved == expected_sync_state({"XDG_STATE_HOME": str(state_home)}, last_attempt=attempt, last_failure=attempt)
 
 
 def test_cli_main_runs_doctor_gate_then_dispatches_and_exits_zero(tmp_path: Path) -> None:
