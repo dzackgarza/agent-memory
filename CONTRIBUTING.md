@@ -5,7 +5,15 @@ assigned. Add a policy when a defect shows a new class.
 
 The other rules of this repository are in [AGENTS.md](AGENTS.md), [README.md](README.md), the [constitution](.specify/memory/constitution.md).
 
-No policy is recorded yet.
+## SYNC — Concurrent vault edits
+
+### SYNC001 — Preserve edits made during Git operations
+
+An editor can save while Git fetches or pushes. A hard reset after a
+conflict push can erase that save. Only abort a rebase stopped on
+unmerged entries. Preserve later changes when restoring the main branch.
+Report the published commit and the current working tree state separately.
+Exercise both with real Git repositories in `tests/test_sync_contract.py`.
 
 A policy has a category, a stable identifier, a bad contribution and its good replacement:
 

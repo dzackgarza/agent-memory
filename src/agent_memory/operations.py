@@ -2202,14 +2202,15 @@ def sync_status(cwd: Path) -> JsonObject:
     }
 
 
-def push_sync_conflict_branch(vault: Path, remote: str, branch: str, commit_state: SyncCommitState, conflict_head: str) -> JsonObject:
-    conflict_branch = sync_conflict_branch_name(branch, conflict_head)
+def push_sync_conflict_branch(vault: Path, remote: str, branch: str, commit_state: SyncCommitState) -> JsonObject:
     run_checked(["git", "rebase", "--abort"], cwd=vault)
+    conflict_head = git_head(vault)
+    conflict_branch = sync_conflict_branch_name(branch, conflict_head)
     run_checked(["git", "branch", conflict_branch, conflict_head], cwd=vault)
     run_checked(["git", "push", "origin", f"{conflict_branch}:{conflict_branch}"], cwd=vault)
-    run_checked(["git", "reset", "--hard", f"origin/{branch}"], cwd=vault)
-    status_after = git_status_entries(vault)
-    assert not status_after, f"vault sync conflict recovery must leave a clean worktree: vault={vault}; status={status_after}"
+    if git_head(vault) != conflict_head or git_current_branch(vault) != branch:
+        raise MemoryOperationError(f"Vault branch changed during publication of {conflict_branch}. Kept the current checkout.")
+    run_checked(["git", "reset", "--keep", f"origin/{branch}"], cwd=vault)
     return {
         "vault": str(vault),
         "remote": remote,
@@ -2217,7 +2218,7 @@ def push_sync_conflict_branch(vault: Path, remote: str, branch: str, commit_stat
         "committed": commit_state is SyncCommitState.COMMITTED,
         "pushed": False,
         "head": git_head(vault),
-        "worktree_clean": True,
+        "worktree_clean": not git_status_entries(vault),
         "status": "conflict_branch_pushed",
         "conflict_branch": conflict_branch,
         "conflict_head": conflict_head,
@@ -2237,25 +2238,31 @@ def sync_vault(cwd: Path) -> JsonObject:
     committed = bool(status_before)
     if committed:
         commit_vault_changes(vault, "Auto-sync vault changes")
-    sync_head = git_head(vault)
     run_checked(["git", "fetch", "origin", branch], cwd=vault)
-    rebase = run_checked_optional(["git", "rebase", f"origin/{branch}"], cwd=vault)
-    if rebase.returncode != 0:
-        commit_state = SyncCommitState.COMMITTED if committed else SyncCommitState.CLEAN
-        result = push_sync_conflict_branch(vault, remote, branch, commit_state, sync_head)
-        write_sync_state(result)
-        return result
-    run_checked(["git", "push", "origin", branch], cwd=vault)
-    status_after = git_status_entries(vault)
-    assert not status_after, f"vault sync must leave a clean worktree: vault={vault}; status={status_after}"
+    upstream = f"origin/{branch}"
+    if run_checked(["git", "rev-list", "-1", f"HEAD..{upstream}"], cwd=vault).stdout:
+        if git_status_entries(vault):
+            commit_vault_changes(vault, "Auto-sync edits made during fetch")
+            committed = True
+        rebase = run_checked_optional(["git", "rebase", upstream], cwd=vault)
+        if rebase.returncode != 0:
+            stopped = run_checked_optional(["git", "rev-parse", "--verify", "--quiet", "REBASE_HEAD"], cwd=vault)
+            if stopped.returncode or not run_checked(["git", "ls-files", "--unmerged"], cwd=vault).stdout:
+                raise MemoryOperationError(f"Could not rebase onto {upstream}. {rebase.stderr.strip()}")
+            commit_state = SyncCommitState.COMMITTED if committed else SyncCommitState.CLEAN
+            result = push_sync_conflict_branch(vault, remote, branch, commit_state)
+            write_sync_state(result)
+            return result
+    published_head = git_head(vault)
+    run_checked(["git", "push", "origin", f"{published_head}:refs/heads/{branch}"], cwd=vault)
     result = {
         "vault": str(vault),
         "remote": remote,
         "branch": branch,
         "committed": committed,
         "pushed": True,
-        "head": git_head(vault),
-        "worktree_clean": True,
+        "head": published_head,
+        "worktree_clean": not git_status_entries(vault),
     }
     write_sync_state(result)
     return result
