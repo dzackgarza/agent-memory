@@ -71,11 +71,6 @@ ZK_TEMP_DIR = tempfile.TemporaryDirectory(prefix="agent-memory-zk-")
 ZK_BIN_DIR = Path(ZK_TEMP_DIR.name)
 
 
-@pytest.fixture(autouse=True)
-def isolated_cli_state(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "xdg-state"))
-
-
 def ensure_zk_binary() -> Path:
     zk_path = ZK_BIN_DIR / "zk"
     if zk_path.is_file():
@@ -2462,7 +2457,9 @@ def test_doctor_and_list_surface_unmigrated_harness_plans(tmp_path: Path) -> Non
     assert records["Stranded Harness Plan"]["path"] == str(unmigrated)
 
 
-def test_sync_run_commits_and_pushes_vault_worktree_changes(tmp_path: Path) -> None:
+def test_sync_run_commits_and_pushes_vault_worktree_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    state_home = tmp_path / "xdg-state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
     workspace = initialized_workspace(tmp_path)
     remote = initialized_bare_remote(tmp_path, "vault-remote.git")
     branch = configure_vault_remote(workspace.vault, remote)
@@ -2485,7 +2482,6 @@ def test_sync_run_commits_and_pushes_vault_worktree_changes(tmp_path: Path) -> N
     assert git_status_lines(workspace.vault) == set()
     assert remote_head == local_head
     assert git_output(workspace.vault, "show", "--no-patch", "--format=%s", "HEAD") == "Auto-sync vault changes"
-    state_home = tmp_path / "xdg-state"
     saved = json.loads((state_home / "agent-memory" / "sync-state.json").read_text(encoding="utf-8"))
     attempt: JsonObject = {"result": result, "status": "success"}
     assert saved == expected_sync_state({"XDG_STATE_HOME": str(state_home)}, last_attempt=attempt, last_success=attempt)
@@ -2712,7 +2708,11 @@ def test_doctor_reports_sync_auto_status_after_systemd_install(tmp_path: Path) -
     assert doctor["auto_sync"] == expected_sync_auto_status(env, interval_seconds=300)
 
 
-def test_sync_run_pushes_conflict_branch_and_restores_main_when_rebase_conflicts(tmp_path: Path) -> None:
+def test_sync_run_pushes_conflict_branch_and_restores_main_when_rebase_conflicts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    state_home = tmp_path / "xdg-state"
+    monkeypatch.setenv("XDG_STATE_HOME", str(state_home))
     workspace = initialized_workspace(tmp_path)
     remote = initialized_bare_remote(tmp_path, "conflict-vault-remote.git")
     branch = configure_vault_remote(workspace.vault, remote)
@@ -2754,7 +2754,6 @@ def test_sync_run_pushes_conflict_branch_and_restores_main_when_rebase_conflicts
     assert git_output(remote, "rev-parse", f"refs/heads/{conflict_branch}") == conflict_head
     assert git_output(remote, "show", f"{branch}:{conflict_path}") == "# Auto Sync Conflict Proof\n\nremote branch text"
     assert git_output(remote, "show", f"{conflict_branch}:{conflict_path}") == "# Auto Sync Conflict Proof\n\nlocal branch text"
-    state_home = tmp_path / "xdg-state"
     saved = json.loads((state_home / "agent-memory" / "sync-state.json").read_text(encoding="utf-8"))
     attempt: JsonObject = {"result": result, "status": "conflict_branch_pushed"}
     assert saved == expected_sync_state({"XDG_STATE_HOME": str(state_home)}, last_attempt=attempt, last_failure=attempt)
